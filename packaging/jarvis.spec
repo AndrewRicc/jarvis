@@ -23,6 +23,10 @@ for package in ("claude_agent_sdk", "faster_whisper", "piper", "keyring", "pynpu
     d, b, h = collect_all(package)
     datas, binaries, hidden = datas + d, binaries + b, hidden + h
 
+# Claude Code (300 MB) is not shipped: setup uses the user's own or downloads it
+binaries = [x for x in binaries if "_bundled" not in x[0]]
+datas = [x for x in datas if "_bundled" not in x[0]]
+
 a = Analysis([str(root / "packaging" / "launch.py")], pathex=[str(root)], datas=datas, binaries=binaries,
              hiddenimports=hidden)
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="Jarvis", console=False, icon=icon_path)

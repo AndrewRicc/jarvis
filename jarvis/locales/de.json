@@ -55,7 +55,7 @@
  "signed_out": "Noch nicht verbunden",
  "signing_in": "Anmeldung im Browser abschließen…",
  "skip": "Vorerst überspringen",
- "downloading": "Sprachmodell wird geladen (ca. 500 MB)…",
+ "downloading": "Benötigte Dateien werden geladen (einige hundert MB)…",
  "retry": "Erneut versuchen",
  "w_style": "Welches Aussehen bevorzugen Sie, Sir?",
  "w_color": "Und welche Farbe?",
@@ -104,5 +104,10 @@
  "g_run": "Befehl ausführen: {what}",
  "g_write": "Datei schreiben: {what}",
  "g_edit": "Datei ändern: {what}",
- "g_tool": "Werkzeug {tool} benutzen mit: {args}"
+ "g_tool": "Werkzeug {tool} benutzen mit: {args}",
+ "close_behavior": "Beim Schließen des Fensters",
+ "close_tray": "Im Hintergrund weiterlaufen",
+ "close_quit": "Jarvis beenden",
+ "cli_system": "Claude Code dieses Computers verwenden",
+ "cli_private": "Eigene Kopie für Jarvis installieren"
 }

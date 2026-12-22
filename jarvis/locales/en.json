@@ -55,7 +55,7 @@
  "signed_out": "Not connected yet",
  "signing_in": "Complete the sign-in in your browser…",
  "skip": "Skip for now",
- "downloading": "Downloading the speech model (about 500 MB)…",
+ "downloading": "Downloading what is needed (a few hundred MB)…",
  "retry": "Retry",
  "w_style": "Which appearance do you prefer, sir?",
  "w_color": "And which color?",
@@ -106,5 +106,10 @@
  "g_run": "run the command: {what}",
  "g_write": "write the file {what}",
  "g_edit": "edit the file {what}",
- "g_tool": "use the tool {tool} with: {args}"
+ "g_tool": "use the tool {tool} with: {args}",
+ "close_behavior": "When the window is closed",
+ "close_tray": "Keep running in the background",
+ "close_quit": "Quit Jarvis",
+ "cli_system": "Use the Claude Code on this computer",
+ "cli_private": "Install a copy just for Jarvis"
 }

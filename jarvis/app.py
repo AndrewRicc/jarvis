@@ -18,7 +18,8 @@ from .system import DATA, MAC, WINDOWS
 
 SETTINGS = DATA / "settings.json"
 DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
-            "voice": "", "microphone": "", "setup_done": False}
+            "voice": "", "microphone": "", "setup_done": False,
+            "claude": "", "close": "tray"}
 IDLE = 30
 KEYCHAIN = ("jarvis", "anthropic_api_key")
 
@@ -39,24 +40,26 @@ def api_key() -> str | None:
         return None
 
 
-def claude_connected() -> bool:
-    if api_key() or os.environ.get("ANTHROPIC_API_KEY"):
+def claude_connected(cli: str) -> bool:
+    if cli and (api_key() or os.environ.get("ANTHROPIC_API_KEY")):
         return True
+    if not cli:
+        return False
     try:
-        out = subprocess.run([system.claude_cli(), "auth", "status"], capture_output=True, encoding="utf-8",
+        out = subprocess.run([cli, "auth", "status"], capture_output=True, encoding="utf-8",
                              timeout=30, creationflags=system.NO_WINDOW)
         return json.loads(out.stdout).get("loggedIn") is True
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
 
 
-def claude_login():
+def claude_login(cli: str):
     """Run the sign-in of the unmodified Claude Code: Jarvis never sees passwords or tokens."""
     # on Windows its own console shows, so a code can be pasted if the browser asks for it
     # shortcut: elsewhere it runs without a terminal; if the browser callback fails, use an API key
     flags = subprocess.CREATE_NEW_CONSOLE if WINDOWS else 0
     try:
-        subprocess.run([system.claude_cli(), "auth", "login"], timeout=300, creationflags=flags)
+        subprocess.run([cli, "auth", "login"], timeout=300, creationflags=flags)
     except (OSError, subprocess.TimeoutExpired) as e:
         print(f"Sign-in failed: {e}", file=sys.stderr)
 
@@ -79,6 +82,7 @@ class Window:
     def __init__(self, view):
         self.is_bar = False
         self.view = view  # function returning the pywebview window
+        self.moved = {}  # where the user left the window, per mode
 
     def hwnd(self):
         user32 = ctypes.windll.user32
@@ -106,6 +110,9 @@ class Window:
         now = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(now))
         start = (now.left, now.top, now.right - now.left, now.bottom - now.top)
+        if bar != self.is_bar:
+            self.moved[self.is_bar] = start[:2]
+            end = (*self.moved.get(bar, end[:2]), *end[2:])
         self.is_bar = bar
         order = -1 if bar else -2  # the bar stays on top of your work
         steps = 24 if animate and start != end else 1
@@ -137,7 +144,9 @@ class Jarvis:
         self.win = Window(lambda: self.view)
         self.view = None  # pywebview window
         self.loop = asyncio.new_event_loop()
-        self.brain = Brain(self.confirm, self.on_event, api_key)
+        self.brain = Brain(self.confirm, self.on_event, api_key, self.cli)
+        self.icon = None
+        self.quitting = False
         self.stop = threading.Event()
         self.answer: bool | None = None
         self.dropped: list[str] = []
@@ -159,6 +168,31 @@ class Jarvis:
 
     def voice(self) -> str:
         return self.settings["voice"] or audio.VOICES[i18n.lang][0]
+
+    def cli(self) -> str:
+        return system.claude_cli(self.settings["claude"])
+
+    def close(self):
+        """The window's close button, and Alt+F4."""
+        if self.in_setup or self.settings["close"] == "quit":
+            self.quit()
+        else:
+            self.hide()
+
+    def quit(self):
+        self.quitting = True
+        if self.icon:
+            self.icon.stop()
+        self.view.destroy()
+
+    def on_closing(self):
+        if self.quitting or self.in_setup or self.settings["close"] == "quit":
+            self.quitting = True
+            if self.icon:
+                self.icon.stop()
+            return True
+        threading.Thread(target=self.hide, daemon=True).start()  # calling back here would deadlock the window
+        return False
 
     def save(self, **values):
         self.settings.update(values)
@@ -309,6 +343,7 @@ class Jarvis:
         """Send texts and look to the page."""
         self.js("strings", i18n.strings | {"hotkey": self.settings["hotkey"]}, i18n.lang)
         self.js("look", self.settings["style"], self.settings["color"])
+        self.js("closing", self.settings["close"])
 
     def run_setup(self):
         self.in_setup = True
@@ -348,10 +383,11 @@ class Jarvis:
         draw = ImageDraw.Draw(icon)
         draw.ellipse((4, 4, 60, 60), outline=(79, 216, 255), width=6)
         draw.ellipse((22, 22, 42, 42), fill=(79, 216, 255))
-        pystray.Icon("jarvis", icon, "Jarvis", pystray.Menu(
+        self.icon = pystray.Icon("jarvis", icon, "Jarvis", pystray.Menu(
             pystray.MenuItem(lambda i: i18n.t("menu_open"), lambda: self.show(False), default=True),
-            pystray.MenuItem(lambda i: i18n.t("menu_quit"), lambda i: (i.stop(), self.view.destroy())),
-        )).run()
+            pystray.MenuItem(lambda i: i18n.t("menu_quit"), lambda: self.quit()),
+        ))
+        self.icon.run()
 
     def monitor(self):
         import psutil
@@ -446,8 +482,29 @@ class Api:
     def _say(self, text):
         threading.Thread(target=self._j.speak, args=(text,), daemon=True).start()
 
+    def close(self):
+        self._j.close()
+
+    def set_close(self, behavior):
+        self._j.save(close="quit" if behavior == "quit" else "tray")
+
+    def claude_info(self):
+        return {"system": system.user_cli(), "choice": self._j.settings["claude"]}
+
+    def set_claude(self, choice):
+        """Use the Claude Code of this computer, or a private copy. Returns an error message, or an empty string."""
+        choice = "system" if choice == "system" else "private"
+        try:
+            if choice == "private" and self._j.cli() in ("", system.user_cli()):
+                system.download_cli()
+        except Exception as e:
+            return str(e)[:200]
+        self._j.save(claude=choice)
+        asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
+        return ""
+
     def claude_status(self):
-        return claude_connected()
+        return claude_connected(self._j.cli())
 
     def claude_login(self):
         try:
@@ -455,9 +512,9 @@ class Api:
             keyring.delete_password(*KEYCHAIN)  # a stored key would take precedence over the sign-in
         except Exception:
             pass
-        claude_login()
+        claude_login(self._j.cli())
         asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
-        return claude_connected()
+        return claude_connected(self._j.cli())
 
     def set_api_key(self, key):
         key = str(key).strip()
@@ -475,6 +532,8 @@ class Api:
     def prepare(self):
         """Download what the first request needs. Returns an error message, or an empty string."""
         try:
+            if not self._j.cli():
+                system.download_cli()
             audio.ensure_model()
             return ""
         except Exception as e:
@@ -497,6 +556,7 @@ def main():
         sys.stdout = sys.stderr = open(DATA / "jarvis.log", "w", encoding="utf-8", buffering=1)
     if not system.single_instance():
         return
+    system.hide_child_consoles()
     if WINDOWS:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     os.chdir(Path.home())
@@ -504,7 +564,8 @@ def main():
     jarvis = Jarvis()
     jarvis.view = webview.create_window(
         "Jarvis", str(Path(__file__).parent / "ui" / "index.html"), js_api=Api(jarvis),
-        frameless=True, easy_drag=False, min_size=(200, 100), background_color="#050a10")
+        frameless=True, easy_drag=False, resizable=not WINDOWS, min_size=(200, 100), background_color="#050a10")
+    jarvis.view.events.closing += jarvis.on_closing
     webview.start(jarvis.start, gui="qt" if not (WINDOWS or MAC) else None)
 
 

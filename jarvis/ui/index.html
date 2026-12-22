@@ -28,7 +28,11 @@ body>*{position:fixed;transition:opacity .25s ease-out,visibility .25s}
 .asking:not(.bar) #t{top:58vh}
 .asking:not(.bar) #r{left:12vw;right:12vw;top:64vh;bottom:auto;max-height:24vh;text-align:left}
 #yes{background:rgb(var(--c));color:#04131b}
-#gear{right:18px;top:14px}
+#drag{left:0;right:0;top:0;height:40px;cursor:move}
+.bar #drag{height:32px}
+#close{right:10px;top:10px;padding:4px 12px;font-size:18px;background:transparent}
+#close:hover{background:#8c2f2f}
+#gear{right:64px;top:14px}
 #controls{left:50%;bottom:9vh;transform:translateX(-50%);display:flex;gap:10px}
 #controls button{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 22px;border:1px solid rgba(var(--c),.6)}
 #controls button[hidden]{display:none}
@@ -90,6 +94,7 @@ body:not(.history) #history,body:not(.history) #latest{opacity:0;visibility:hidd
 .bar #controls{left:auto;right:14px;bottom:12px;transform:none;flex-direction:column;gap:6px}
 .bar #controls button{padding:7px 14px}
 .bar #t,.bar #r{right:160px}
+.bar #close{top:4px;right:6px}
 /* motion: enters in 250 ms, leaves in 200 toward where it came from */
 button{transition:transform .15s ease-out,background-color .2s ease-out}
 #panel{transform-origin:calc(100% - 60px) 30px;transition:opacity .25s ease-out,visibility .25s,transform .25s cubic-bezier(.22,1,.36,1)}
@@ -102,12 +107,14 @@ body:not(.history) #latest{translate:0 10px}
 </style>
 </head>
 <body>
+<div id="drag" class="pywebview-drag-region" aria-hidden="true"></div>
 <span id="st"></span>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div id="t" aria-live="polite"></div>
 <div id="r" aria-live="polite"></div>
 <div id="ask"><button id="yes" data-i18n="yes_button"></button><button id="no" data-i18n="cancel"></button></div>
 <button id="gear"></button>
+<button id="close">&times;</button>
 <div id="controls">
 <button id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="miclabel"></span></button>
 <button id="speech" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="speechicon"/></svg><span id="speechlabel"></span></button>
@@ -123,6 +130,7 @@ body:not(.history) #latest{translate:0 10px}
 </nav>
 <section class="page" id="appearance"><h2 data-i18n="appearance"></h2>
 <label><span data-i18n="style"></span><select id="style"><option value="reactor" data-i18n="reactor"></option><option value="hologram" data-i18n="hologram"></option><option value="console" data-i18n="console"></option></select></label>
+<label><span data-i18n="close_behavior"></span><select id="closing"><option value="tray" data-i18n="close_tray"></option><option value="quit" data-i18n="close_quit"></option></select></label>
 <label><span data-i18n="color"></span><select id="color"><option value="cyan" data-i18n="cyan"></option><option value="amber" data-i18n="amber"></option><option value="red" data-i18n="red"></option></select></label>
 </section>
 <section class="page" id="voice" hidden><h2 data-i18n="voice"></h2>
@@ -189,8 +197,9 @@ const ui = {
     $('gear').textContent = t[shown() === 'settings' ? 'close' : 'settings'];
     $('st').textContent = t[LABELS[state]]; $('miclabel').textContent = t[MIC[state] || 'talk'];
     $('speechlabel').textContent = t[SPEECH[speechMode][0]];
-    $('history').setAttribute('aria-label', t.history); $('menu').setAttribute('aria-label', t.settings);
+    $('close').setAttribute('aria-label', t.close); $('history').setAttribute('aria-label', t.history); $('menu').setAttribute('aria-label', t.settings);
   },
+  closing(mode) { $('closing').value = mode; },
   setup(list) { languages = list; view(''); $('lang').replaceChildren(...Object.entries(list).map(([c, n]) => new Option(n, c))); document.body.classList.add('setup'); step(0); },
   state(s) { state = s; $('st').textContent = T_[LABELS[s]] || ''; $('miclabel').textContent = T_[MIC[s] || 'talk'] || ''; if (['listening', 'working', 'confirming'].includes(s)) view(''); if (s === 'listening' || s === 'working') $('speech').hidden = true; },
   speech(mode) { if (state === 'listening' || state === 'working') return; speechMode = mode; const [key, icon] = SPEECH[mode], label = T_[key]; $('speech').hidden = false; if ($('speechlabel').textContent !== label) for (const el of [$('speechicon').parentNode, $('speechlabel')]) el.animate([{ opacity: 0, filter: 'blur(3px)', transform: calm ? 'none' : 'scale(.8)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 180, easing: OUT }); $('speechlabel').textContent = label; $('speechicon').setAttribute('d', icon); },
@@ -284,6 +293,20 @@ async function step(i) {
   else modelStep(here);
 }
 async function claudeStep(i, here) {
+  // first which Claude Code to use, then the account
+  const info = await api().claude_info();
+  if (!here()) return;
+  const note = document.createElement('p'); note.textContent = info.system;
+  const use = async choice => {
+    note.textContent = T_.downloading; nav(null);
+    const error = await api().set_claude(choice);
+    if (!here()) return;
+    if (error) { note.textContent = error; return nav(() => step(i + 1), T_.skip); }
+    accountStep(i, here);
+  };
+  $('choices').replaceChildren(...(info.system ? [button(T_.cli_system, () => use('system'))] : []), button(T_.cli_private, () => use('private')), note);
+}
+async function accountStep(i, here) {
   const status = document.createElement('p'), key = document.createElement('input');
   key.type = 'password'; key.placeholder = T_.api_key; key.setAttribute('aria-label', T_.api_key); key.autocomplete = 'off';
   const show = ok => { if (!here()) return; status.textContent = T_[ok ? 'signed_in' : 'signed_out']; nav(() => step(i + 1), T_[ok ? 'next' : 'skip']); };
@@ -323,6 +346,8 @@ for (const tab of $('menu').children) tab.onclick = () => {
 $('device').onchange = () => api().set_mic($('device').value);
 $('new').onclick = () => { api().reset(); view(''); };
 $('rerun').onclick = () => api().run_setup();
+$('close').onclick = () => api().close();
+$('closing').onchange = () => api().set_close($('closing').value);
 $('lang').onchange = async () => { await api().set_language($('lang').value); fillVoices(); fillMics(); };
 $('voicename').onchange = () => api().set_voice($('voicename').value);
 $('style').onchange = $('color').onchange = () => { ui.look($('style').value, $('color').value); api().save($('style').value, $('color').value); };

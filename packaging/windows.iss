@@ -8,6 +8,9 @@ AppId=JarvisAI
 AppName=Jarvis
 AppVersion={#Version}
 DefaultDirName={autopf}\Jarvis
+DefaultGroupName=Jarvis
+DisableProgramGroupPage=no
+AllowNoIcons=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
 OutputBaseFilename=Jarvis-{#Version}-windows-setup
@@ -27,13 +30,15 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 Name: "startup"; Description: "{cm:AutoStartProgram,Jarvis}"
 
 [Files]
 Source: "..\dist\Jarvis\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Jarvis"; Filename: "{app}\Jarvis.exe"
+Name: "{group}\Jarvis"; Filename: "{app}\Jarvis.exe"
+Name: "{autodesktop}\Jarvis"; Filename: "{app}\Jarvis.exe"; Tasks: desktopicon
 Name: "{userstartup}\Jarvis"; Filename: "{app}\Jarvis.exe"; Tasks: startup
 
 [Run]

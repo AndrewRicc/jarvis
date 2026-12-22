@@ -55,7 +55,7 @@
  "signed_out": "Ainda não conectado",
  "signing_in": "Conclua o acesso no navegador…",
  "skip": "Pular por enquanto",
- "downloading": "Baixando o modelo de voz (cerca de 500 MB)…",
+ "downloading": "Baixando o necessário (algumas centenas de MB)…",
  "retry": "Tentar de novo",
  "w_style": "Que aparência o senhor prefere?",
  "w_color": "E qual cor?",
@@ -104,5 +104,10 @@
  "g_run": "executar o comando: {what}",
  "g_write": "gravar o arquivo {what}",
  "g_edit": "editar o arquivo {what}",
- "g_tool": "usar a ferramenta {tool} com: {args}"
+ "g_tool": "usar a ferramenta {tool} com: {args}",
+ "close_behavior": "Ao fechar a janela",
+ "close_tray": "Continuar em segundo plano",
+ "close_quit": "Encerrar o Jarvis",
+ "cli_system": "Usar o Claude Code deste computador",
+ "cli_private": "Instalar uma cópia só para o Jarvis"
 }

@@ -13,9 +13,9 @@ Download the package for your system from the [releases page](https://github.com
 | Windows 10/11 | `…-windows-setup.exe` | Unsigned: SmartScreen asks you to choose "More info" > "Run anyway" |
 | Debian/Ubuntu | `…-linux-amd64.deb` | A `.tar.gz` is also provided. The global hotkey needs X11 |
 
-On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads the speech model (about 500 MB).
+On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads what is missing, including the speech model (about 500 MB).
 
-You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
+Setup uses the Claude Code already on your computer or downloads a private copy. You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
 ## Run from source
 
@@ -37,6 +37,7 @@ Start at boot from source (Windows): `.\install-startup.ps1` (`-Remove` to undo)
 - `Esc` (with Jarvis in the foreground): cancel or hide.
 - Drag a file onto the core to talk about it.
 - The "Talk" button does the same as the hotkey; next to it, pause, resume and replay control the voice.
+- Drag the top edge to move the window. The close button keeps Jarvis in the background or quits it, as chosen in the settings.
 - Scroll up (or `PgUp`): history. Close it by scrolling back to the bottom, with the button, or with `Esc`.
 - Settings (appearance, voice and language, microphone, setup) are in the full-screen window. On macOS and Linux, hiding minimizes the window; selecting a file in the file manager works on Windows and macOS only.
 

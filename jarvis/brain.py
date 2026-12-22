@@ -26,7 +26,7 @@ async def open_target(args):
 
 def friendly(error: str) -> str:
     low = error.lower()
-    if "not logged" in low or "/login" in low or "auth" in low or "api key" in low:
+    if "claude code not found" in low or "not logged" in low or "/login" in low or "auth" in low or "api key" in low:
         return i18n.t("err_login")
     if "limit" in low:
         return i18n.t("err_limit")
@@ -100,8 +100,9 @@ def make_hook(confirm, plan=None):
 
 
 class Brain:
-    def __init__(self, confirm, on_event, api_key=lambda: None):
+    def __init__(self, confirm, on_event, api_key=lambda: None, cli=lambda: None):
         self.api_key = api_key
+        self.cli = cli
         self.confirm = confirm
         self.on_event = on_event
         self.client = None
@@ -128,6 +129,7 @@ class Brain:
             hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(self.confirm, self.plan)], timeout=90)]},
             env={"ENABLE_TOOL_SEARCH": "false", **({"ANTHROPIC_API_KEY": key} if key else {})},  # no tool search: open and plan are there at once
             cwd=str(Path.home()),
+            cli_path=self.cli() or None,
         )
 
     async def ask(self, text: str) -> str:
