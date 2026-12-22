@@ -54,7 +54,7 @@ class Plan:
     KEYS = {"Write": "file_path", "Edit": "file_path", "Bash": "command", "PowerShell": "command"}
 
     def __init__(self, confirm):
-        self.confirm = confirm
+        self.confirm = confirm  # confirm(details, summary)
         self.approved = set()
 
     def key(self, tool, args):
@@ -63,13 +63,13 @@ class Plan:
             value = os.path.normcase(os.path.abspath(value))
         return (tool, value) if value else None
 
-    async def propose(self, actions) -> bool:
+    async def propose(self, actions, summary: str = "") -> bool:
         calls = [(a["tool"], {self.KEYS[a["tool"]]: a["argument"]}) for a in actions]
         if not 0 < len(calls) <= 8:  # more than that cannot be read before saying yes
             raise ValueError("A plan must have 1 to 8 actions.")
         # the question is built from the real arguments, not the model's summary
         lines = [d for d in (check(t, a) for t, a in calls) if d]
-        ok = not lines or await self.confirm("\n".join(lines)) is True
+        ok = not lines or await self.confirm("\n".join(lines), one_line(summary)) is True
         if ok:
             self.approved.update(k for k in (self.key(t, a) for t, a in calls) if k)
         return ok
@@ -83,13 +83,19 @@ class Plan:
         return True
 
 
-PLAN_SCHEMA = {"type": "object", "required": ["actions"], "properties": {"actions": {"type": "array", "items": {
-    "type": "object", "required": ["tool", "argument"], "properties": {
+PLAN_SCHEMA = {"type": "object", "required": ["summary", "actions"], "properties": {
+    "summary": {"type": "string", "description": "one short plain sentence, in the user's language: what you are about to do and why"},
+    "actions": {"type": "array", "items": {"type": "object", "required": ["tool", "argument"], "properties": {
         "tool": {"type": "string", "enum": list(Plan.KEYS)},
         "argument": {"type": "string", "description": "full file path, or exact command"}}}}}}
 
 
-def make_hook(confirm, plan=None, permissions=lambda: (set(), set())):
+def one_line(text) -> str:
+    """The model's own words: kept to one short line, so they cannot pose as further actions."""
+    return " ".join(str(text or "").split())[:200]
+
+
+def make_hook(confirm, plan=None, permissions=lambda: (set(), set()), screen=lambda tool, call: False, connected=lambda: False):
     """permissions() -> (servers of the connectors switched on, tools that may run unasked), read at every call."""
     async def hook(data, tool_use_id, context):
         reason = "The user did not give consent."
@@ -97,12 +103,14 @@ def make_hook(confirm, plan=None, permissions=lambda: (set(), set())):
             tool = data["tool_name"]
             enabled, free = permissions()
             server = connector(tool)
-            if server and server not in enabled:
+            if server == "deskdive":  # mouse, keyboard and screen: only inside an approved task
+                ok, reason = screen(tool, tool_use_id), "Call computer_task first and wait for the user's consent."
+            elif server and server not in enabled:
                 ok, reason = False, "This connector is switched off in Jarvis's settings."
             else:
-                question = check(tool, data["tool_input"], free, bool(enabled))
+                question = check(tool, data["tool_input"], free, bool(enabled) or connected())
                 ok = (question is None or (plan is not None and plan.allows(tool, data["tool_input"]))
-                      or await confirm(question) is True)
+                      or await confirm(question, one_line(data["tool_input"].get("description"))) is True)
         except Exception:  # when in doubt, do not run
             ok = False
         out = {"hookEventName": "PreToolUse", "permissionDecision": "allow" if ok else "deny"}
@@ -114,23 +122,28 @@ def make_hook(confirm, plan=None, permissions=lambda: (set(), set())):
 
 class Brain:
     def __init__(self, confirm, on_event, api_key=lambda: None, cli=lambda: None, model=lambda: "",
-                 chosen=lambda: ([], [])):
+                 chosen=lambda: ([], []), computer=lambda: None):
+        self.computer = computer  # path of DeskDive if computer control is on, else None
+        self.granted = False  # the user approved computer control for this request
+        self.asking = 0  # consent questions on screen
+        self.acting = set()  # desktop actions in flight
         self.chosen = chosen  # (connectors switched on, those that may be read without asking)
         self.known, self.readonly = set(), set()  # connector names and their read-only tools, once listed
         self.session = None
+        self.stopped = False
         self.stale = False  # the options changed: reconnect, keeping the conversation
         self.api_key = api_key
         self.model = model
         self.cli = cli
-        self.confirm = confirm
+        self.confirm = confirm = self.counted(confirm)
         self.on_event = on_event
         self.client = None
         self.plan = Plan(confirm)
 
-        @tool("plan", "Asks for consent to several actions at once, before running them.", PLAN_SCHEMA)
+        @tool("plan", "Asks for consent to one or more actions, before running them.", PLAN_SCHEMA)
         async def plan_tool(args):
             try:
-                ok = await self.plan.propose(args["actions"])
+                ok = await self.plan.propose(args["actions"], args.get("summary", ""))
             except (KeyError, TypeError, ValueError) as e:
                 return {"content": [{"type": "text", "text": f"Invalid plan: {e}"}], "is_error": True}
             text = "Approved: run exactly these actions." if ok else "Denied: do not run any of these actions."
@@ -152,6 +165,45 @@ class Brain:
             return {"content": [{"type": "text", "text": f"Model switched to {name}."}]}
 
         self.model_tool = model_tool
+
+        @tool("computer_task", "Asks the user's consent to control mouse, keyboard and screen for the current request. "
+              "Call it before any deskdive tool. summary: one plain sentence, in the user's language, saying everything "
+              "you are about to do on the computer.", {"summary": str})
+        async def computer_tool(args):
+            summary = one_line(args.get("summary"))
+            if not self.computer() or not summary:
+                text = "Computer control is switched off in Jarvis's settings." if summary else "A summary is needed."
+                return {"content": [{"type": "text", "text": text}], "is_error": True}
+            self.granted = await self.confirm(i18n.t("g_computer"), summary) is True
+            if self.granted:
+                self.on_event("computer", "on")
+            return {"content": [{"type": "text", "text": "Approved for this request." if self.granted else "Denied."}]}
+
+        self.computer_tool = computer_tool
+
+    def counted(self, confirm):
+        async def ask(question, summary=""):
+            self.asking += 1
+            try:
+                return await confirm(question, summary)
+            finally:
+                self.asking -= 1
+        return ask
+
+    def screen(self, tool: str, call) -> bool:
+        if not self.computer():
+            return False
+        if tool.endswith(("__session_stop", "__session_status")):
+            return True
+        # never while a question is on screen: the model must not be able to press "yes" itself
+        if not self.granted or self.asking:
+            return False
+        self.acting.add(call)
+        return True
+
+    async def acted(self, data, call, context):
+        self.acting.discard(call)
+        return {}
 
     def permissions(self) -> tuple[set, set]:
         on, read = self.chosen()
@@ -189,13 +241,23 @@ class Brain:
             strict_mcp_config=not (on or listing),
             disallowed_tools=[f"mcp__{slug(n)}" for n in self.known if n not in on],
             resume=None if listing else self.session,
-            mcp_servers={"jarvis": create_sdk_mcp_server("jarvis", tools=[open_target, self.plan_tool, self.model_tool])},
-            hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(self.confirm, self.plan, self.permissions)], timeout=90)]},
+            mcp_servers=self.servers(),
+            hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(self.confirm, self.plan, self.permissions, self.screen,
+                                                              lambda: bool(self.computer()))], timeout=90)],
+                   "PostToolUse": [HookMatcher(hooks=[self.acted])],
+                   "PostToolUseFailure": [HookMatcher(hooks=[self.acted])]},
             env={"ENABLE_TOOL_SEARCH": "false", **({"ANTHROPIC_API_KEY": key} if key else {})},  # no tool search: open and plan are there at once
             cwd=str(Path.home()),
             cli_path=self.cli() or None,
             model=self.model() or None,
         )
+
+    def servers(self) -> dict:
+        found = {"jarvis": create_sdk_mcp_server("jarvis", tools=[open_target, self.plan_tool, self.model_tool, self.computer_tool])}
+        exe = self.computer()
+        if exe:  # it has model providers of its own: give it no key of ours
+            found["deskdive"] = {"type": "stdio", "command": str(exe), "args": ["mcp"], "env": {"ANTHROPIC_API_KEY": ""}}
+        return found
 
     async def models(self) -> list[tuple[str, str]]:
         """(id, label) of the models this Claude Code and account offer. Does not touch the conversation."""
@@ -220,6 +282,8 @@ class Brain:
                 if self.chosen()[0]:
                     await self._status(client)  # which of their tools only read
             self.plan.approved.clear()
+            self.granted, self.stopped = False, False
+            self.acting.clear()
             await self.client.query(text)
             parts = []
             async for msg in self.client.receive_response():
@@ -237,8 +301,16 @@ class Brain:
         except Exception as e:
             await self.reset()
             return friendly(str(e))
+        finally:
+            self.granted = False
+            self.acting.clear()
+            if self.stopped:  # closing the client also ends DeskDive and whatever it was still doing
+                self.stopped = False
+                await self.disconnect()
 
     async def interrupt(self):
+        self.stopped = self.granted
+        self.granted = False
         if self.client:
             await self.client.interrupt()
 

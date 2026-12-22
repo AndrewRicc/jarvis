@@ -70,7 +70,7 @@ def check(tool: str, args: dict, free=frozenset(), connected: bool = False) -> s
     free: connector tools the user lets run unasked. connected: some connector is on, so private data is in reach."""
     if tool in free:
         return None
-    if tool in ("WebSearch", "ToolSearch", "mcp__jarvis__plan", "mcp__jarvis__set_model"):  # ToolSearch only loads descriptions; plan asks by itself
+    if tool in ("WebSearch", "ToolSearch", "mcp__jarvis__plan", "mcp__jarvis__set_model", "mcp__jarvis__computer_task"):  # these ask by themselves or only read descriptions
         return None
     if tool in ("Read", "Glob", "Grep"):
         # in Grep the searched text counts too: searching "password" amounts to reading them
@@ -86,4 +86,8 @@ def check(tool: str, args: dict, free=frozenset(), connected: bool = False) -> s
         return t("g_run", what=args.get("command", ""))
     if tool in ("Write", "Edit", "NotebookEdit"):
         return t("g_write" if tool == "Write" else "g_edit", what=args.get("file_path") or args.get("notebook_path"))
-    return t("g_tool", tool=tool, args=args)
+    server = connector(tool)
+    if server:
+        tool = f"{server.removeprefix('claude_ai_')}: {tool.split('__', 2)[-1]}".replace("_", " ")
+    values = " ".join(f"{k}: {v if len(str(v)) <= 300 else str(v)[:300] + '…'};" for k, v in args.items())
+    return t("g_tool", tool=tool, args=" ".join(values.split()))

@@ -145,5 +145,11 @@
  "con_read": "Ler sem pedir confirmação",
  "con_connected": "Conectado",
  "con_needs_auth": "Falta autorizar no claude.ai",
- "con_unavailable": "Indisponível"
+ "con_unavailable": "Indisponível",
+ "computer": "Computador",
+ "computer_note": "Permite que o Jarvis veja o ecrã e use rato e teclado, através do DeskDive (código aberto, cerca de 16 MB). O Jarvis pede permissão antes de cada tarefa; depois de aprovada, pode fazer tudo o que você pode. As imagens do ecrã são enviadas ao Claude.",
+ "computer_on": "O Jarvis pode controlar o computador",
+ "computer_unavailable": "Indisponível para este computador.",
+ "g_computer": "usar rato, teclado e ecrã para este pedido (até ao fim, sem mais perguntas)",
+ "computer_running": "Estou a controlar o computador. Prima {key} para me parar."
 }

@@ -53,6 +53,10 @@ Online voices send the spoken replies to Microsoft; offline, or with "Local voic
 
 Settings > Connectors lists the connectors of your claude.ai account (Google Drive, Gmail, Calendar and others). All are off until you switch them on. Every use asks for your yes; you can let a connector be read without asking. While one is on, opening a web address asks too. They need sign-in with a Claude account: add or authorize them on claude.ai.
 
+## Computer control
+
+Settings > Computer lets Jarvis see the screen and use mouse and keyboard through [DeskDive](https://github.com/lymvista/DeskDive). It is off by default and downloaded only when you switch it on (one pinned release, checked against its SHA-256). Jarvis asks before each task, saying what it will do; after your yes it can do anything you could until that request ends. The talk key stops it. Screen images are sent to Claude.
+
 ## Updates
 
 Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. On Windows it downloads the new installer (automatically, or when you ask), checks its checksum and applies it with a restart. On other systems it opens the download page.

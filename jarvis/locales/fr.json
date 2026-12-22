@@ -145,5 +145,11 @@
  "con_read": "Lire sans me demander",
  "con_connected": "Connecté",
  "con_needs_auth": "À autoriser sur claude.ai",
- "con_unavailable": "Indisponible"
+ "con_unavailable": "Indisponible",
+ "computer": "Ordinateur",
+ "computer_note": "Permet à Jarvis de voir l'écran et d'utiliser la souris et le clavier, via DeskDive (open source, environ 16 Mo). Jarvis demande avant chaque tâche ; une fois approuvé, il peut faire tout ce que vous pouvez. Les images de l'écran sont envoyées à Claude.",
+ "computer_on": "Jarvis peut contrôler l'ordinateur",
+ "computer_unavailable": "Indisponible pour cet ordinateur.",
+ "g_computer": "utiliser la souris, le clavier et l'écran pour cette demande (jusqu'à la fin, sans autre question)",
+ "computer_running": "Je contrôle l'ordinateur. Appuyez sur {key} pour m'arrêter."
 }

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, i18n, system, update
+from . import audio, computer, i18n, system, update
 from .brain import MODEL_NAME, Brain
 from .guard import CONNECTORS_PAGE
 from .system import DATA, FROZEN, MAC, WINDOWS
@@ -22,7 +22,7 @@ DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ct
             "voice": "", "microphone": "", "setup_done": False,
             "claude": "", "close": "tray",
             "autohide": 0, "model": "", "updates": "auto",
-            "connectors": [], "connectors_read": []}  # autohide: idle seconds, 0 = never
+            "connectors": [], "connectors_read": [], "computer": False}  # autohide: idle seconds, 0 = never
 UPDATE_EVERY = 6 * 3600
 KEYCHAIN = ("jarvis", "anthropic_api_key")
 
@@ -79,20 +79,24 @@ def key_action(state: str) -> str:
     return {"listening": "send", "working": "interrupt", "confirming": "ignore"}.get(state, "listen")
 
 
+BAR, TALL = 170, 380  # heights of the small window: at rest, and while asking for consent
+
+
 class Window:
     """Switch between full screen and bar, animated with SetWindowPos."""
 
     def __init__(self, view):
         self.is_bar = False
+        self.tall = False  # the bar grows while it asks for consent
         self.view = view  # function returning the pywebview window
-        self.moved = {}  # where the user left the window, per mode
+        self.moved = {}  # where the user left the window, per mode: left and bottom edge
 
     def hwnd(self):
         user32 = ctypes.windll.user32
         user32.FindWindowW.restype = ctypes.c_void_p
         return user32.FindWindowW(None, "Jarvis")
 
-    def rect(self, bar: bool):
+    def rect(self, bar: bool, tall: bool = False):
         from ctypes import wintypes
         user32 = ctypes.windll.user32
         area = wintypes.RECT()
@@ -101,22 +105,25 @@ class Window:
         if not bar:
             return area.left, area.top, w, h
         scale = user32.GetDpiForWindow(self.hwnd()) / 96
-        bw, bh = min(int(900 * scale), w - 40), int(170 * scale)
+        bw, bh = min(int(900 * scale), w - 40), min(int((TALL if tall else BAR) * scale), h - 32)
         return area.left + (w - bw) // 2, area.bottom - bh - int(16 * scale), bw, bh
 
-    def place(self, bar: bool, animate=True):
+    def place(self, bar: bool, animate=True, tall=False):
         if not WINDOWS:
-            return self.place_portable(bar)
+            return self.place_portable(bar, tall)
         from ctypes import wintypes
         user32 = ctypes.windll.user32
-        hwnd, end = self.hwnd(), self.rect(bar)
+        hwnd, end = self.hwnd(), self.rect(bar, tall)
         now = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(now))
         start = (now.left, now.top, now.right - now.left, now.bottom - now.top)
+        # the bottom edge stays where it is, so the bar grows upwards
+        left, bottom = start[0], start[1] + start[3]
         if bar != self.is_bar:
-            self.moved[self.is_bar] = start[:2]
-            end = (*self.moved.get(bar, end[:2]), *end[2:])
-        self.is_bar = bar
+            self.moved[self.is_bar] = (left, bottom)
+            left, bottom = self.moved.get(bar, (end[0], end[1] + end[3]))
+        end = (left, max(0, bottom - end[3]), *end[2:])
+        self.is_bar, self.tall = bar, tall
         order = -1 if bar else -2  # the bar stays on top of your work
         steps = 24 if animate and start != end else 1
         for i in range(1, steps + 1):
@@ -127,11 +134,11 @@ class Window:
             time.sleep(0.016)
 
 
-    def place_portable(self, bar: bool):
+    def place_portable(self, bar: bool, tall=False):
         import webview
         screen, view = webview.screens[0], self.view()
-        self.is_bar = bar
-        width, height = (min(900, screen.width - 40), 170) if bar else (screen.width, screen.height)
+        self.is_bar, self.tall = bar, tall
+        width, height = (min(900, screen.width - 40), TALL if tall else BAR) if bar else (screen.width, screen.height)
         view.resize(width, height)
         view.move((screen.width - width) // 2, screen.height - height - 60 if bar else 0)
         view.on_top = bar
@@ -148,7 +155,8 @@ class Jarvis:
         self.view = None  # pywebview window
         self.loop = asyncio.new_event_loop()
         self.brain = Brain(self.confirm, self.on_event, api_key, self.cli, lambda: self.settings["model"],
-                           lambda: (self.settings["connectors"], self.settings["connectors_read"]))
+                           lambda: (self.settings["connectors"], self.settings["connectors_read"]),
+                           lambda: computer.EXE if self.settings["computer"] and computer.EXE.is_file() else None)
         self.icon = None
         self.update = {"state": "current", "version": "", "done": 0, "total": 0}
         self.release = None  # the newer release found
@@ -206,14 +214,16 @@ class Jarvis:
         self.settings.update(values)
         SETTINGS.write_text(json.dumps(self.settings, indent=2, ensure_ascii=False), "utf-8")
 
-    def show(self, bar: bool):
+    def show(self, bar: bool, tall=False):
         if self.hidden:
             self.view.show() if WINDOWS else self.view.restore()
             self.hidden = False
         self.touch_time()  # otherwise the idle timer hides it again at once
-        if bar != self.win.is_bar:
-            self.js("bar", bar)
-            self.win.place(bar)
+        tall = bar and (tall or self.state == "confirming")  # a tool event must not shrink an open question
+        if bar != self.win.is_bar or tall != self.win.tall:
+            if bar != self.win.is_bar:
+                self.js("bar", bar)
+            self.win.place(bar, tall=tall)
 
     def touch_time(self):
         self.active = time.monotonic()
@@ -301,22 +311,27 @@ class Jarvis:
                 self.set_state("idle")
 
     def on_event(self, kind, name):
+        if kind == "computer":  # keep it in sight while the computer is being driven
+            self.js("reply", i18n.t("computer_running", key=self.settings["hotkey"]))
+            threading.Thread(target=self.show, args=(True,), daemon=True).start()
         if kind == "tool" and name not in ("WebSearch", "mcp__jarvis__plan"):
             self.js("log", i18n.t("using_log", name=name.split("__")[-1]))
             threading.Thread(target=self.show, args=(True,), daemon=True).start()
 
-    async def confirm(self, question: str) -> bool:
+    async def confirm(self, question: str, summary: str = "") -> bool:
         async with self.asking:  # two actions at once: one question at a time
-            return await asyncio.to_thread(self._confirm, question)
+            return await asyncio.to_thread(self._confirm, question, summary)
 
-    def _confirm(self, question):
+    def _confirm(self, question, summary=""):
         self.answer = None
         self.stop.clear()
         actions = question.split("\n")
-        self.show(len(actions) == 1)  # a list needs full screen: it must all be readable
-        self.js("ask", pick(i18n.t("ask_text"), self.asked) + "\n\n" + "\n".join("• " + a for a in actions))
+        self.show(True, tall=True)  # never full screen: long requests scroll
+        intro = [summary] if summary else []
+        self.js("ask", "\n\n".join(intro + [pick(i18n.t("ask_text"), self.asked), "\n".join("• " + a for a in actions)]))
         self.set_state("confirming")  # buttons work even while Jarvis is talking
-        time.sleep(audio.say(pick(i18n.t("ask_voice"), self.asked), self.voice()) + 0.2)
+        spoken = " ".join(intro + [pick(i18n.t("ask_voice"), self.asked)])
+        time.sleep(audio.say(spoken, self.voice()) + 0.2)
         limit = threading.Timer(30, self.stop.set)
         limit.start()
         try:
@@ -328,6 +343,7 @@ class Jarvis:
             limit.cancel()
             self.js("answered")
             self.set_state("working")
+            self.show(True)
         return self.answer is True
 
     # ---- startup
@@ -469,7 +485,8 @@ class Api:
         self._j = jarvis
 
     def answer(self, yes):
-        if self._j.state == "confirming":
+        # a "yes" while the mouse is being driven could be Claude clicking it
+        if self._j.state == "confirming" and not (yes is True and self._j.brain.acting):
             self._j.answer = yes is True
             self._j.stop.set()
 
@@ -608,8 +625,27 @@ class Api:
              "on": name in j.settings["connectors"], "read": name in j.settings["connectors_read"]}
             for name, status in found]}
 
+    def computer_info(self):
+        return {"available": computer.asset() is not None, "on": self._j.settings["computer"]}
+
+    def set_computer(self, on):
+        """Returns an error message, or an empty string."""
+        j = self._j
+        if j.brain.granted:  # Claude must not change its own permissions while driving the screen
+            return ""
+        if on:
+            try:
+                computer.download(self._progress("DeskDive"))
+            except Exception as e:
+                return str(e)[:200]
+        j.save(computer=bool(on))
+        j.brain.stale = True
+        return ""
+
     def set_connector(self, name, on, read):
         j = self._j
+        if j.brain.granted:
+            return
         for key, wanted in (("connectors", on), ("connectors_read", on and read)):
             names = [n for n in j.settings[key] if n != name]
             j.save(**{key: names + [str(name)] if wanted else names})

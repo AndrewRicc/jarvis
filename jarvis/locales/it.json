@@ -148,5 +148,11 @@
  "con_read": "Leggi senza chiedermi conferma",
  "con_connected": "Collegato",
  "con_needs_auth": "Da autorizzare su claude.ai",
- "con_unavailable": "Non disponibile"
+ "con_unavailable": "Non disponibile",
+ "computer": "Computer",
+ "computer_note": "Permette a Jarvis di vedere lo schermo e usare mouse e tastiera, tramite DeskDive (open source, circa 16 MB). Jarvis chiede conferma prima di ogni attività; dopo il sì può fare tutto ciò che può fare lei. Le immagini dello schermo vengono inviate a Claude.",
+ "computer_on": "Jarvis può controllare il computer",
+ "computer_unavailable": "Non disponibile per questo computer.",
+ "g_computer": "usare mouse, tastiera e schermo per questa richiesta (fino alla fine, senza altre domande)",
+ "computer_running": "Sto controllando il computer. Prema {key} per fermarmi."
 }

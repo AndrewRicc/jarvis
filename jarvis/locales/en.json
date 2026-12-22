@@ -147,5 +147,11 @@
  "con_read": "Read without asking me",
  "con_connected": "Connected",
  "con_needs_auth": "To be authorized on claude.ai",
- "con_unavailable": "Unavailable"
+ "con_unavailable": "Unavailable",
+ "computer": "Computer",
+ "computer_note": "Lets Jarvis see the screen and use mouse and keyboard, through DeskDive (open source, about 16 MB). Jarvis asks before each task; once you approve, it can do anything you could. Screen images are sent to Claude.",
+ "computer_on": "Let Jarvis control this computer",
+ "computer_unavailable": "Not available for this computer.",
+ "g_computer": "use mouse, keyboard and screen for this request (until it ends, without asking again)",
+ "computer_running": "I am controlling the computer. Press {key} to stop me."
 }

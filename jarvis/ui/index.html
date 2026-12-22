@@ -54,6 +54,8 @@ body:not(.history) #history,body:not(.history) #latest{opacity:0;visibility:hidd
 .page{left:30vw;right:8vw;top:12vh;bottom:3vh;overflow-y:auto;overscroll-behavior:contain;padding-right:8px;max-width:640px;display:flex;flex-direction:column;gap:20px;align-items:flex-start}
 .page[hidden]{display:none}
 .page>*{flex:none}
+.page label.check{flex-direction:row;align-items:center;gap:8px}
+.page .check input{width:auto;accent-color:rgb(var(--c))}
 .page h2{font-size:26px;font-weight:600}
 .page label{display:flex;flex-direction:column;gap:6px;width:100%;max-width:420px;color:#9fc2d4}
 .page p{color:#9fc2d4;max-width:60ch}
@@ -101,7 +103,7 @@ body:not(.history) #history,body:not(.history) #latest{opacity:0;visibility:hidd
 .bar #st{left:136px;top:10px}
 .bar #t{left:136px;right:20px;top:36px;text-align:left;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar #r{left:136px;right:20px;top:66px;bottom:12px;max-height:none;text-align:left;font-size:15px}
-.bar.asking #r{bottom:56px}
+.bar.asking #r{bottom:56px;overflow-wrap:anywhere}
 .bar #ask{left:136px;bottom:12px;justify-content:flex-start}
 .bar #gear,.bar .hud,.bar #panel,.bar #history,.bar #latest{display:none}
 .bar #controls{left:auto;right:14px;bottom:12px;transform:none;flex-direction:column;gap:6px}
@@ -143,6 +145,7 @@ body:not(.history) #latest{translate:0 10px}
 <button role="tab" data-page="microphone" aria-selected="false" data-i18n="microphone"></button>
 <button role="tab" data-page="model" aria-selected="false" data-i18n="model"></button>
 <button role="tab" data-page="connectors" aria-selected="false" data-i18n="connectors"></button>
+<button role="tab" data-page="computer" aria-selected="false" data-i18n="computer"></button>
 <button role="tab" data-page="updates" aria-selected="false" data-i18n="updates"></button>
 <button role="tab" data-page="conversation" aria-selected="false" data-i18n="conversation"></button>
 </nav>
@@ -175,6 +178,12 @@ body:not(.history) #latest{translate:0 10px}
 <div id="conlist"></div>
 <button id="conadd" data-i18n="con_add"></button>
 <button id="conrefresh" data-i18n="con_refresh"></button>
+</section>
+<section class="page" id="computer" hidden><h2 data-i18n="computer"></h2>
+<p data-i18n="computer_note"></p>
+<label class="check"><input type="checkbox" id="computeron"><span data-i18n="computer_on"></span></label>
+<p id="computerstatus" role="status"></p>
+<div class="bars" id="computerbars"></div>
 </section>
 <section class="page" id="updates" hidden><h2 data-i18n="updates"></h2>
 <p id="version"></p>
@@ -283,6 +292,20 @@ async function fillConnectors() {
   }));
 }
 
+async function fillComputer() {
+  const { available, on } = await api().computer_info();
+  $('computeron').checked = on; $('computeron').disabled = !available;
+  $('computerstatus').textContent = available ? '' : T_.computer_unavailable;
+}
+async function pickComputer() {
+  $('computeron').disabled = true; $('computerbars').replaceChildren();
+  $('computerstatus').textContent = $('computeron').checked ? T_.downloading : '';
+  const error = await api().set_computer($('computeron').checked);
+  $('computerbars').replaceChildren();
+  await fillComputer();
+  if (error) $('computerstatus').textContent = error;
+}
+
 const ui = {
   strings(t, code) {
     T_ = t; language = code; document.documentElement.lang = code;
@@ -298,7 +321,7 @@ const ui = {
   updatePrefs(mode, version, apply) { $('upmode').value = mode; installs = apply; appVersion = version; },
   update(u) { lastUpdate = u; showUpdate(); },
   progress(label, done, total) {
-    const box = document.querySelector('#choices > .bars'); if (!box) return;
+    const box = document.querySelector(document.body.classList.contains('setup') ? '#choices > .bars' : '#computerbars'); if (!box) return;
     let row = [...box.children].find(r => r.dataset.name === label);
     if (!row) { row = document.createElement('div'); row.className = 'bars'; row.dataset.name = label; row.append(document.createElement('span'), document.createElement('progress')); box.append(row); }
     const [text, bar] = row.children;
@@ -339,7 +362,7 @@ async function view(name, move = true) {
   api().panel(name !== '');
   if (name !== 'settings') return;
   showUpdate();
-  await Promise.all([fillLanguages(), fillVoices(), fillMics(), fillModels(), $('connectors').hidden ? null : fillConnectors()]);
+  await Promise.all([fillLanguages(), fillVoices(), fillMics(), fillModels(), $('connectors').hidden ? null : fillConnectors(), $('computer').hidden ? null : fillComputer()]);
 }
 const option = ([value, label]) => new Option(label, value);
 async function voiceList() {
@@ -451,6 +474,7 @@ for (const tab of $('menu').children) tab.onclick = () => {
   for (const page of document.querySelectorAll('.page')) page.hidden = page.id !== tab.dataset.page;
   rise($(tab.dataset.page).children);
   if (tab.dataset.page === 'connectors' && api()) fillConnectors();
+  if (tab.dataset.page === 'computer' && api()) fillComputer();
 };
 $('device').onchange = () => api().set_mic($('device').value);
 $('new').onclick = () => { api().reset(); view(''); };
@@ -462,6 +486,7 @@ $('modelname').onchange = () => pickModel($('modelname').value);
 $('modelid').onchange = () => $('modelid').value.trim() && pickModel($('modelid').value.trim());
 $('conadd').onclick = () => api().open_connectors();
 $('conrefresh').onclick = () => fillConnectors();
+$('computeron').onchange = pickComputer;
 $('upmode').onchange = () => api().set_updates($('upmode').value);
 $('upcheck').onclick = () => api().check_update();
 $('lang').onchange = async () => { await api().set_language($('lang').value); fillVoices(); fillMics(); };

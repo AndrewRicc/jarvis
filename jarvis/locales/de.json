@@ -145,5 +145,11 @@
  "con_read": "Ohne Rückfrage lesen",
  "con_connected": "Verbunden",
  "con_needs_auth": "Auf claude.ai freizugeben",
- "con_unavailable": "Nicht verfügbar"
+ "con_unavailable": "Nicht verfügbar",
+ "computer": "Computer",
+ "computer_note": "Jarvis kann damit den Bildschirm sehen und Maus und Tastatur bedienen, über DeskDive (Open Source, etwa 16 MB). Jarvis fragt vor jeder Aufgabe; nach Ihrem Ja kann er alles, was Sie können. Bildschirmfotos werden an Claude gesendet.",
+ "computer_on": "Jarvis darf den Computer steuern",
+ "computer_unavailable": "Für diesen Computer nicht verfügbar.",
+ "g_computer": "Maus, Tastatur und Bildschirm für diese Anfrage nutzen (bis zum Ende, ohne weitere Rückfragen)",
+ "computer_running": "Ich steuere den Computer. Drücken Sie {key}, um mich zu stoppen."
 }

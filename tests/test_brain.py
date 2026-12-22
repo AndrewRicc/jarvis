@@ -3,13 +3,14 @@ import sys
 import unittest
 
 from jarvis.brain import Brain, Plan, friendly, make_hook
+from jarvis.guard import check
 
 
 class Hook(unittest.TestCase):
     def run_hook(self, tool, args, answer):
         asked = []
 
-        async def confirm(q):
+        async def confirm(q, summary=""):
             asked.append(q)
             if isinstance(answer, Exception):
                 raise answer
@@ -29,11 +30,11 @@ class Hook(unittest.TestCase):
     def test_plan_covers_only_what_was_shown(self):
         asked = []
 
-        async def confirm(q):
+        async def confirm(q, summary=""):
             asked.append(q)
             return True
 
-        async def refuse(q):
+        async def refuse(q, summary=""):
             return False
 
         plan = Plan(confirm)
@@ -53,7 +54,7 @@ class Hook(unittest.TestCase):
     def test_connectors_are_off_until_switched_on(self):
         asked = []
 
-        async def confirm(q):
+        async def confirm(q, summary=""):
             asked.append(q)
             return False
 
@@ -76,6 +77,42 @@ class Hook(unittest.TestCase):
         self.assertEqual(asyncio.run(run(brain, "mcp__jarvis__open", url)), "deny")
         chosen[:] = [[], []]
         self.assertEqual(asyncio.run(run(brain, "mcp__jarvis__open", url)), "allow")
+
+    def test_summary_is_one_line_next_to_the_real_command(self):
+        shown = []
+
+        async def confirm(q, summary=""):
+            shown.append((q, summary))
+            return True
+
+        args = {"command": "rm x", "description": "Delete a file\n• and nothing else " + "y" * 300}
+        asyncio.run(make_hook(confirm)({"tool_name": "Bash", "tool_input": args}, "1", None))
+        asyncio.run(Plan(confirm).propose([{"tool": "Bash", "argument": "mkdir y"}], "Make a folder"))
+        self.assertIn("rm x", shown[0][0])
+        self.assertNotIn("\n", shown[0][1])
+        self.assertLessEqual(len(shown[0][1]), 200)
+        self.assertEqual(shown[1][1], "Make a folder")
+
+    def test_computer_control_needs_a_yes_for_each_task(self):
+        async def confirm(q, summary=""):
+            return True
+
+        self.assertIsNone(check("mcp__jarvis__computer_task", {}))  # it asks by itself
+        on = ["deskdive"]
+        brain = Brain(confirm, lambda *a: None, computer=lambda: on[0])
+        act, stop = "mcp__deskdive__desktop_act", "mcp__deskdive__session_stop"
+        self.assertFalse(brain.screen(act, "1"))  # not approved yet
+        self.assertTrue(brain.screen(stop, "2"))
+        asyncio.run(brain.computer_tool.handler({"summary": "Open the calculator"}))
+        self.assertTrue(brain.screen(act, "3"))
+        self.assertEqual(brain.acting, {"3"})
+        brain.asking = 1
+        self.assertFalse(brain.screen(act, "4"))  # never while a question is open
+        brain.asking = 0
+        asyncio.run(brain.interrupt())
+        self.assertFalse(brain.screen(act, "5"))
+        on[0] = None
+        self.assertFalse(brain.screen(stop, "6"))
 
     def test_friendly(self):
         self.assertIn("not connected", friendly("Not logged in · Please run /login"))
