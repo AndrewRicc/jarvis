@@ -124,14 +124,23 @@ body:not(.history) #latest{translate:0 10px}
 <div id="panel">
 <nav id="menu" role="tablist">
 <button role="tab" data-page="appearance" aria-selected="true" data-i18n="appearance"></button>
+<button role="tab" data-page="window" aria-selected="false" data-i18n="window"></button>
 <button role="tab" data-page="voice" aria-selected="false" data-i18n="voice"></button>
 <button role="tab" data-page="microphone" aria-selected="false" data-i18n="microphone"></button>
+<button role="tab" data-page="model" aria-selected="false" data-i18n="model"></button>
 <button role="tab" data-page="conversation" aria-selected="false" data-i18n="conversation"></button>
 </nav>
 <section class="page" id="appearance"><h2 data-i18n="appearance"></h2>
 <label><span data-i18n="style"></span><select id="style"><option value="reactor" data-i18n="reactor"></option><option value="hologram" data-i18n="hologram"></option><option value="console" data-i18n="console"></option></select></label>
-<label><span data-i18n="close_behavior"></span><select id="closing"><option value="tray" data-i18n="close_tray"></option><option value="quit" data-i18n="close_quit"></option></select></label>
 <label><span data-i18n="color"></span><select id="color"><option value="cyan" data-i18n="cyan"></option><option value="amber" data-i18n="amber"></option><option value="red" data-i18n="red"></option></select></label>
+</section>
+<section class="page" id="window" hidden><h2 data-i18n="window"></h2>
+<label><span data-i18n="close_behavior"></span><select id="closing"><option value="tray" data-i18n="close_tray"></option><option value="quit" data-i18n="close_quit"></option></select></label>
+<label><span data-i18n="autohide"></span><select id="autohide"><option value="0" data-i18n="never"></option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option><option value="900">15 min</option></select></label>
+</section>
+<section class="page" id="model" hidden><h2 data-i18n="model"></h2>
+<label><span data-i18n="model"></span><select id="modelname"><option value="" data-i18n="model_default"></option><option value="fable">Fable</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+<p data-i18n="model_note"></p>
 </section>
 <section class="page" id="voice" hidden><h2 data-i18n="voice"></h2>
 <label><span data-i18n="language"></span><select id="lang"></select></label>
@@ -199,7 +208,8 @@ const ui = {
     $('speechlabel').textContent = t[SPEECH[speechMode][0]];
     $('close').setAttribute('aria-label', t.close); $('history').setAttribute('aria-label', t.history); $('menu').setAttribute('aria-label', t.settings);
   },
-  closing(mode) { $('closing').value = mode; },
+  window(close, after) { $('closing').value = close; $('autohide').value = after; },
+  model(name) { $('modelname').value = name; },
   setup(list) { languages = list; view(''); $('lang').replaceChildren(...Object.entries(list).map(([c, n]) => new Option(n, c))); document.body.classList.add('setup'); step(0); },
   state(s) { state = s; $('st').textContent = T_[LABELS[s]] || ''; $('miclabel').textContent = T_[MIC[s] || 'talk'] || ''; if (['listening', 'working', 'confirming'].includes(s)) view(''); if (s === 'listening' || s === 'working') $('speech').hidden = true; },
   speech(mode) { if (state === 'listening' || state === 'working') return; speechMode = mode; const [key, icon] = SPEECH[mode], label = T_[key]; $('speech').hidden = false; if ($('speechlabel').textContent !== label) for (const el of [$('speechicon').parentNode, $('speechlabel')]) el.animate([{ opacity: 0, filter: 'blur(3px)', transform: calm ? 'none' : 'scale(.8)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 180, easing: OUT }); $('speechlabel').textContent = label; $('speechicon').setAttribute('d', icon); },
@@ -348,6 +358,8 @@ $('new').onclick = () => { api().reset(); view(''); };
 $('rerun').onclick = () => api().run_setup();
 $('close').onclick = () => api().close();
 $('closing').onchange = () => api().set_close($('closing').value);
+$('autohide').onchange = () => api().set_autohide($('autohide').value);
+$('modelname').onchange = () => api().set_model($('modelname').value);
 $('lang').onchange = async () => { await api().set_language($('lang').value); fillVoices(); fillMics(); };
 $('voicename').onchange = () => api().set_voice($('voicename').value);
 $('style').onchange = $('color').onchange = () => { ui.look($('style').value, $('color').value); api().save($('style').value, $('color').value); };
@@ -356,7 +368,11 @@ addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (shown()) view(''); else if (api()) api().escape();
 });
-addEventListener('pointerdown', () => api() && api().touch());
+let touched = 0;  // any use of the window postpones auto-hide
+for (const kind of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(kind, () => {
+  if (!api() || Date.now() - touched < 1000) return;
+  touched = Date.now(); api().touch();
+}, { passive: true });
 
 let T = 0, speed = 1, amp = 0, last = 0;
 function ctx(c) {

@@ -54,7 +54,7 @@ def _safe_posix(target: str, mac: bool) -> bool:
 
 def check(tool: str, args: dict) -> str | None:
     """None if the action is free, otherwise its description, to show the user."""
-    if tool in ("WebSearch", "ToolSearch", "mcp__jarvis__plan"):  # ToolSearch only loads descriptions; plan asks by itself
+    if tool in ("WebSearch", "ToolSearch", "mcp__jarvis__plan", "mcp__jarvis__set_model"):  # ToolSearch only loads descriptions; plan asks by itself
         return None
     if tool in ("Read", "Glob", "Grep"):
         # in Grep the searched text counts too: searching "password" amounts to reading them

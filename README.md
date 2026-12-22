@@ -17,6 +17,8 @@ On first launch Jarvis asks, out loud, for language, look, voice, microphone and
 
 Setup uses the Claude Code already on your computer or downloads a private copy. You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
+Uninstalling on Windows also removes everything Jarvis downloaded or saved. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
+
 ## Run from source
 
 Python 3.10. On Linux install `libportaudio2`; on macOS, `brew install portaudio`.
@@ -37,7 +39,7 @@ Start at boot from source (Windows): `.\install-startup.ps1` (`-Remove` to undo)
 - `Esc` (with Jarvis in the foreground): cancel or hide.
 - Drag a file onto the core to talk about it.
 - The "Talk" button does the same as the hotkey; next to it, pause, resume and replay control the voice.
-- Drag the top edge to move the window. The close button keeps Jarvis in the background or quits it, as chosen in the settings.
+- Drag the top edge to move the window. In the settings you choose whether the close button hides Jarvis in the tray or quits it, whether it hides by itself when idle (off by default), and the Claude model. You can also ask Jarvis to switch model while talking.
 - Scroll up (or `PgUp`): history. Close it by scrolling back to the bottom, with the button, or with `Esc`.
 - Settings (appearance, voice and language, microphone, setup) are in the full-screen window. On macOS and Linux, hiding minimizes the window; selecting a file in the file manager works on Windows and macOS only.
 

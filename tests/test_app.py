@@ -24,6 +24,17 @@ class App(unittest.TestCase):
             j.follow_speech()
         self.assertEqual(j.state, "listening")
 
+    def test_reopening_restarts_the_idle_timer(self):
+        j = Jarvis()
+        j.view, j.in_setup, j.hidden = mock.Mock(), False, True
+        j.settings["autohide"], j.active = 30, 0  # idle for ages
+        j.show(False)
+        self.assertFalse(j.idle_too_long())
+        j.active -= 31
+        self.assertTrue(j.idle_too_long())
+        j.settings["autohide"] = 0  # never
+        self.assertFalse(j.idle_too_long())
+
     def test_hotkey(self):
         self.assertEqual(parse_hotkey("ctrl+alt+j"), (0x4003, ord("J")))
         self.assertEqual(parse_hotkey("f9"), (0x4000, 0x78))

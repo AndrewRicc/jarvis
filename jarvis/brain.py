@@ -100,8 +100,9 @@ def make_hook(confirm, plan=None):
 
 
 class Brain:
-    def __init__(self, confirm, on_event, api_key=lambda: None, cli=lambda: None):
+    def __init__(self, confirm, on_event, api_key=lambda: None, cli=lambda: None, model=lambda: ""):
         self.api_key = api_key
+        self.model = model
         self.cli = cli
         self.confirm = confirm
         self.on_event = on_event
@@ -119,17 +120,32 @@ class Brain:
 
         self.plan_tool = plan_tool
 
+        @tool("set_model", "Switch the Claude model of this conversation. Only when the user explicitly asks for it. "
+              "model: fable, opus, sonnet, haiku, or default.", {"model": str})
+        async def model_tool(args):
+            name = str(args.get("model", "")).strip().lower()
+            if name not in ("fable", "opus", "sonnet", "haiku", "default"):
+                return {"content": [{"type": "text", "text": f"Unknown model: {name}"}], "is_error": True}
+            try:
+                await self.client.set_model(None if name == "default" else name)
+            except Exception as e:
+                return {"content": [{"type": "text", "text": f"Could not switch: {e}"}], "is_error": True}
+            return {"content": [{"type": "text", "text": f"Model switched to {name}."}]}
+
+        self.model_tool = model_tool
+
     def options(self) -> ClaudeAgentOptions:
         key = self.api_key()
         return ClaudeAgentOptions(
             system_prompt={"type": "preset", "preset": "claude_code", "append": system_prompt()},
             setting_sources=[],  # no personal settings, plugins or CLAUDE.md
             strict_mcp_config=True,  # no account connectors
-            mcp_servers={"jarvis": create_sdk_mcp_server("jarvis", tools=[open_target, self.plan_tool])},
+            mcp_servers={"jarvis": create_sdk_mcp_server("jarvis", tools=[open_target, self.plan_tool, self.model_tool])},
             hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(self.confirm, self.plan)], timeout=90)]},
             env={"ENABLE_TOOL_SEARCH": "false", **({"ANTHROPIC_API_KEY": key} if key else {})},  # no tool search: open and plan are there at once
             cwd=str(Path.home()),
             cli_path=self.cli() or None,
+            model=self.model() or None,
         )
 
     async def ask(self, text: str) -> str:

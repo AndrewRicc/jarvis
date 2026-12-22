@@ -34,6 +34,7 @@ class Guard(unittest.TestCase):
         self.free("Glob", pattern="**/*.py")
         self.free("Grep", pattern="def main", path=str(self.dir))
         self.free("WebSearch", query="weather Rome")
+        self.free("mcp__jarvis__set_model", model="opus")
         self.free("ToolSearch", query="select:mcp__jarvis__open")
         for t in (self.dir, self.dir / "note.txt", self.dir / "doc.PDF",
                   "https://example.com/page", *(("notepad", "calc") if WINDOWS else ())):

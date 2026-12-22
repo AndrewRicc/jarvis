@@ -14,13 +14,14 @@ import numpy as np
 
 from . import audio, i18n, system
 from .brain import Brain
-from .system import DATA, MAC, WINDOWS
+from .system import DATA, FROZEN, MAC, WINDOWS
 
 SETTINGS = DATA / "settings.json"
 DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
             "voice": "", "microphone": "", "setup_done": False,
-            "claude": "", "close": "tray"}
-IDLE = 30
+            "claude": "", "close": "tray",
+            "autohide": 0, "model": ""}  # autohide: idle seconds, 0 = never
+MODELS = ("fable", "opus", "sonnet", "haiku")  # Claude Code aliases for the latest of each
 KEYCHAIN = ("jarvis", "anthropic_api_key")
 
 
@@ -144,7 +145,7 @@ class Jarvis:
         self.win = Window(lambda: self.view)
         self.view = None  # pywebview window
         self.loop = asyncio.new_event_loop()
-        self.brain = Brain(self.confirm, self.on_event, api_key, self.cli)
+        self.brain = Brain(self.confirm, self.on_event, api_key, self.cli, lambda: self.settings["model"])
         self.icon = None
         self.quitting = False
         self.stop = threading.Event()
@@ -202,6 +203,7 @@ class Jarvis:
         if self.hidden:
             self.view.show() if WINDOWS else self.view.restore()
             self.hidden = False
+        self.touch_time()  # otherwise the idle timer hides it again at once
         if bar != self.win.is_bar:
             self.js("bar", bar)
             self.win.place(bar)
@@ -324,6 +326,7 @@ class Jarvis:
     # ---- startup
     def start(self):
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
+        threading.Thread(target=system.wait_for_show, args=(lambda: self.show(False),), daemon=True).start()
         self.win.place(False, animate=False)
         if WINDOWS:
             corners = ctypes.c_int(2)  # rounded corners
@@ -343,7 +346,8 @@ class Jarvis:
         """Send texts and look to the page."""
         self.js("strings", i18n.strings | {"hotkey": self.settings["hotkey"]}, i18n.lang)
         self.js("look", self.settings["style"], self.settings["color"])
-        self.js("closing", self.settings["close"])
+        self.js("window", self.settings["close"], self.settings["autohide"])
+        self.js("model", self.settings["model"])
 
     def run_setup(self):
         self.in_setup = True
@@ -389,6 +393,11 @@ class Jarvis:
         ))
         self.icon.run()
 
+    def idle_too_long(self) -> bool:
+        after = self.settings["autohide"]
+        busy = self.hidden or self.in_settings or self.in_setup or self.state != "idle"
+        return bool(after) and not busy and time.monotonic() - self.active > after
+
     def monitor(self):
         import psutil
         while True:
@@ -396,8 +405,7 @@ class Jarvis:
             if not self.hidden and self.settings["style"] == "console":
                 self.js("system", round(psutil.cpu_percent()), round(psutil.virtual_memory().percent),
                         round(psutil.disk_usage(Path.home().anchor).percent))
-            busy = self.in_settings or self.in_setup
-            if not self.hidden and not busy and self.state == "idle" and time.monotonic() - self.active > IDLE:
+            if self.idle_too_long():
                 self.hide()
 
 
@@ -488,6 +496,14 @@ class Api:
     def set_close(self, behavior):
         self._j.save(close="quit" if behavior == "quit" else "tray")
 
+    def set_autohide(self, seconds):
+        self._j.save(autohide=max(0, int(seconds)))
+        self.touch()
+
+    def set_model(self, model):
+        """Used from the next new conversation; the running one keeps its model."""
+        self._j.save(model=model if model in MODELS else "")
+
     def claude_info(self):
         return {"system": system.user_cli(), "choice": self._j.settings["claude"]}
 
@@ -566,7 +582,8 @@ def main():
         "Jarvis", str(Path(__file__).parent / "ui" / "index.html"), js_api=Api(jarvis),
         frameless=True, easy_drag=False, resizable=not WINDOWS, min_size=(200, 100), background_color="#050a10")
     jarvis.view.events.closing += jarvis.on_closing
-    webview.start(jarvis.start, gui="qt" if not (WINDOWS or MAC) else None)
+    webview.start(jarvis.start, gui="qt" if not (WINDOWS or MAC) else None,
+                  storage_path=str(DATA / "webview") if FROZEN else None)
 
 
 if __name__ == "__main__":

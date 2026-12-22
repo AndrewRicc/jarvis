@@ -33,6 +33,8 @@ def data_dir() -> Path:
 
 
 DATA = data_dir()
+if FROZEN:
+    os.environ["HF_HOME"] = str(DATA / "huggingface")  # must be set before huggingface_hub is imported
 
 
 CLI_NAME = "claude.exe" if WINDOWS else "claude"
@@ -119,8 +121,13 @@ def open_path(target: str):
 def single_instance() -> bool:
     """False if Jarvis is already running."""
     if WINDOWS:
-        ctypes.windll.kernel32.CreateMutexW(None, False, "JarvisAI")
-        return ctypes.windll.kernel32.GetLastError() != 183
+        kernel32 = ctypes.windll.kernel32
+        kernel32.CreateMutexW(None, False, "JarvisAI")
+        if kernel32.GetLastError() != 183:
+            return True
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # let the running one come to the front
+        kernel32.SetEvent(_show_event())
+        return False
     import fcntl
     single_instance.lock = open(DATA / ".lock", "w")  # held open for the life of the process
     try:
@@ -128,6 +135,20 @@ def single_instance() -> bool:
     except OSError:
         return False
     return True
+
+
+def _show_event():
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateEventW.restype = ctypes.c_void_p
+    return ctypes.c_void_p(kernel32.CreateEventW(None, False, False, "JarvisAIShow"))
+
+
+def wait_for_show(show):
+    """Call show() each time Jarvis is launched again. Blocks. Elsewhere the minimized window is in the dock."""
+    if WINDOWS:
+        event = _show_event()
+        while ctypes.windll.kernel32.WaitForSingleObject(event, -1) == 0:
+            show()
 
 
 def selected_file() -> str:

@@ -109,5 +109,11 @@
  "close_tray": "Im Hintergrund weiterlaufen",
  "close_quit": "Jarvis beenden",
  "cli_system": "Claude Code dieses Computers verwenden",
- "cli_private": "Eigene Kopie für Jarvis installieren"
+ "cli_private": "Eigene Kopie für Jarvis installieren",
+ "window": "Fenster",
+ "autohide": "Von selbst im Infobereich ausblenden nach",
+ "never": "Nie",
+ "model": "Claude-Modell",
+ "model_default": "Standard",
+ "model_note": "Gilt ab dem nächsten neuen Gespräch. Sie können Jarvis auch im Gespräch bitten, das Modell zu wechseln."
 }

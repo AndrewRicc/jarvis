@@ -109,5 +109,11 @@
  "close_tray": "Continuer en arrière-plan",
  "close_quit": "Quitter Jarvis",
  "cli_system": "Utiliser le Claude Code de cet ordinateur",
- "cli_private": "Installer une copie réservée à Jarvis"
+ "cli_private": "Installer une copie réservée à Jarvis",
+ "window": "Fenêtre",
+ "autohide": "Se masquer dans la zone de notification après",
+ "never": "Jamais",
+ "model": "Modèle Claude",
+ "model_default": "Par défaut",
+ "model_note": "Pris en compte à la prochaine nouvelle conversation. Vous pouvez aussi demander à Jarvis de changer de modèle en parlant."
 }

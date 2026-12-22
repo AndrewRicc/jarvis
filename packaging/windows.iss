@@ -1,14 +1,18 @@
 ; Inno Setup: iscc /DVersion=1.0.0 packaging\windows.iss
+; /DName=... builds a copy that does not touch the real one, to try install and uninstall
+#ifndef Name
+  #define Name "Jarvis"
+#endif
 #ifndef Version
   #define Version "0.0.0"
 #endif
 
 [Setup]
-AppId=JarvisAI
-AppName=Jarvis
+AppId={#Name}AI
+AppName={#Name}
 AppVersion={#Version}
-DefaultDirName={autopf}\Jarvis
-DefaultGroupName=Jarvis
+DefaultDirName={autopf}\{#Name}
+DefaultGroupName={#Name}
 DisableProgramGroupPage=no
 AllowNoIcons=yes
 PrivilegesRequired=lowest
@@ -37,9 +41,20 @@ Name: "startup"; Description: "{cm:AutoStartProgram,Jarvis}"
 Source: "..\dist\Jarvis\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{group}\Jarvis"; Filename: "{app}\Jarvis.exe"
-Name: "{autodesktop}\Jarvis"; Filename: "{app}\Jarvis.exe"; Tasks: desktopicon
-Name: "{userstartup}\Jarvis"; Filename: "{app}\Jarvis.exe"; Tasks: startup
+Name: "{group}\{#Name}"; Filename: "{app}\Jarvis.exe"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\Jarvis.exe"; Tasks: desktopicon
+Name: "{userstartup}\{#Name}"; Filename: "{app}\Jarvis.exe"; Tasks: startup
 
 [Run]
 Filename: "{app}\Jarvis.exe"; Description: "{cm:LaunchProgram,Jarvis}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+; a running Jarvis would keep its files locked
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM Jarvis.exe"; Flags: runhidden; RunOnceId: "stop"
+; the API key, if one was saved in Windows Credential Manager
+Filename: "{sys}\cmdkey.exe"; Parameters: "/delete:{#Name}"; Flags: runhidden; RunOnceId: "key"
+
+[UninstallDelete]
+; everything downloaded or saved: models, voices, private Claude Code, settings, caches
+Type: filesandordirs; Name: "{userappdata}\{#Name}"
+Type: files; Name: "{%TEMP}\jarvis-voice.wav"
