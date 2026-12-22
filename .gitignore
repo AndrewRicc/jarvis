@@ -1,6 +1,10 @@
 .venv/
 __pycache__/
 .superpowers/
-modelli/
-voci/
+models/
+voices/
+settings.json
+build/
+dist/
+*.log
 *.wav

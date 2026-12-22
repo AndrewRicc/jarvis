@@ -1,4 +1,5 @@
-"""Microfono, trascrizione (faster-whisper) in locale; voce in rete (Microsoft) o locale (Piper)."""
+"""Microphone and local transcription (faster-whisper); online (Microsoft) or local (Piper) voice."""
+import asyncio
 import io
 import os
 import queue
@@ -12,51 +13,68 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).parent.parent
-HZ, BLOCK = 16000, 1600  # blocchi da 0,1 s
+from . import i18n
+from .system import DATA, WINDOWS
+
+HZ, BLOCK = 16000, 1600  # 0.1 s blocks
 SILENCE, NO_SPEECH, LONGEST = 1.5, 6.0, 60.0
-WAV = Path(tempfile.gettempdir()) / "jarvis-voce.wav"
-LOCAL_VOICE = "it_IT-riccardo-x_low.onnx"
-ONLINE_RATE = "+25%"  # al passo normale la voce in rete è lenta; alzare o abbassare a orecchio
-_whisper = _voice = None
+WAV = Path(tempfile.gettempdir()) / "jarvis-voice.wav"
+MODEL = DATA / "models" / "whisper-small"
+# language -> (default online voice, local Piper voice)
+VOICES = {"en": ("en-GB-RyanNeural", "en_GB-alan-low.onnx"), "it": ("it-IT-DiegoNeural", "it_IT-riccardo-x_low.onnx"),
+          "es": ("es-ES-AlvaroNeural", "es_ES-carlfm-x_low.onnx"), "fr": ("fr-FR-HenriNeural", "fr_FR-siwis-low.onnx"),
+          "de": ("de-DE-ConradNeural", "de_DE-thorsten-low.onnx"), "pt": ("pt-BR-AntonioNeural", "pt_BR-faber-medium.onnx")}
+ONLINE_RATE = "+25%"  # the online voice is slow at normal pace; tune by ear
+_whisper = None
+_piper: tuple = ("", None)
 _loading = threading.Lock()
+_saying = threading.Lock()
+_ticket = 0
+
+
+def ensure_model():
+    """Download the speech model the first time."""
+    if not (MODEL / "model.bin").is_file():
+        from huggingface_hub import snapshot_download
+        snapshot_download("Systran/faster-whisper-small", local_dir=MODEL)
 
 
 def load_whisper():
-    """Sulla scheda NVIDIA se ci sono le sue librerie, altrimenti sul processore (molto più lento)."""
+    """On the NVIDIA GPU if its libraries are present, otherwise on the CPU (much slower)."""
     from faster_whisper import WhisperModel
-    model = str(ROOT / "modelli" / "whisper-small")
+    ensure_model()
+    model = str(MODEL)
     dlls = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
     if dlls.is_dir():
         os.environ["PATH"] = os.pathsep.join([*map(str, dlls.glob("*/bin")), os.environ["PATH"]])
         try:
             gpu = WhisperModel(model, device="cuda", compute_type="int8_float16")
-            list(gpu.transcribe(np.zeros(HZ, dtype="float32"), language="it")[0])  # fallisce qui se manca una DLL
+            list(gpu.transcribe(np.zeros(HZ, dtype="float32"), language="en")[0])  # fails here if a DLL is missing
             return gpu
         except Exception as e:
-            print(f"Scheda video non usabile, passo al processore: {e}", file=sys.stderr)
-    return WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=12)
+            print(f"GPU not usable, falling back to CPU: {e}", file=sys.stderr)
+    return WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=min(12, os.cpu_count() or 4))
 
 
 def transcribe(audio: np.ndarray) -> str:
     global _whisper
-    with _loading:  # il caricamento all'avvio e la prima richiesta possono sovrapporsi
+    with _loading:  # startup loading and the first request can overlap
         if _whisper is None:
             _whisper = load_whisper()
-    # il filtro VAD scarta i rumori, su cui Whisper tende a inventare frasi
-    segments, _ = _whisper.transcribe(audio, language="it", beam_size=1, vad_filter=True,
+    # the VAD filter drops noise, on which Whisper tends to make up sentences
+    segments, _ = _whisper.transcribe(audio, language=i18n.lang, beam_size=1, vad_filter=True,
                                       condition_on_previous_text=False)
     return " ".join(s.text.strip() for s in segments).strip()
 
 
 def capture(blocks, stop, on_partial=lambda t: None, partial=None) -> str:
-    """Raccoglie blocchi finché c'è silenzio dopo il parlato, poi trascrive."""
+    """Collect blocks until silence follows speech, then transcribe."""
     got, floor, spoke, quiet, last = [], 1.0, False, 0.0, time.monotonic()
     for block in blocks:
         got.append(block)
         level = float(np.sqrt(np.mean(block ** 2)))
         floor = min(floor, level)
-        # shortcut: soglia sull'energia; se in ambienti rumorosi non si ferma, usare Silero VAD
+        # shortcut: energy threshold; if it never stops in noisy rooms, use Silero VAD
         if level > min(max(0.01, floor * 3), 0.05):
             spoke, quiet = True, 0.0
         else:
@@ -70,28 +88,30 @@ def capture(blocks, stop, on_partial=lambda t: None, partial=None) -> str:
     return transcribe(np.concatenate(got)) if spoke else ""
 
 
-def input_devices(devices, hostapis) -> dict[str, int]:
-    """Nome -> indice dei microfoni. Si usa DirectSound: nomi interi e ricampiona da solo a 16 kHz."""
+def input_devices(devices, hostapis, windows: bool = WINDOWS) -> dict[str, int]:
+    """Microphone name -> index. On Windows, DirectSound gives full names and resamples to 16 kHz by itself."""
+    if not windows:
+        return {d["name"]: i for i, d in enumerate(devices) if d["max_input_channels"] > 0}
     for api in hostapis:
         if api["name"] == "Windows DirectSound":
-            # il primo è il "driver primario", cioè il predefinito: ha già la sua voce in elenco
+            # the first is the "primary driver", i.e. the default: the list already has an entry for it
             return {devices[i]["name"]: i for i in api["devices"][1:] if devices[i]["max_input_channels"] > 0}
     return {}
 
 
 def microphones() -> dict[str, int]:
     import sounddevice as sd
-    # shortcut: l'elenco è quello dell'avvio; un microfono collegato dopo compare riavviando Jarvis
+    # shortcut: the list is read at startup; a mic plugged in later shows up after restarting Jarvis
     return input_devices(sd.query_devices(), sd.query_hostapis())
 
 
 def listen(on_partial, stop, microphone: str = "") -> str:
     import sounddevice as sd
-    device = microphones().get(microphone)  # None: predefinito di Windows, anche se quello scelto manca
+    device = microphones().get(microphone)  # None: system default, also when the chosen one is missing
     q = queue.Queue()
     with sd.InputStream(device=device, samplerate=HZ, channels=1, blocksize=BLOCK, dtype="float32",
                         callback=lambda data, *_: q.put(data[:, 0].copy())):
-        def blocks():  # non iter(..., None): confronterebbe ogni blocco numpy con None
+        def blocks():  # not iter(..., None): it would compare every numpy block with None
             while True:
                 yield q.get(timeout=2)
 
@@ -100,22 +120,32 @@ def listen(on_partial, stop, microphone: str = "") -> str:
 
 def speakable(text: str) -> str:
     text = re.sub(r"```.*?(```|$)", " ", text, flags=re.S)
-    text = re.sub(r"https?://\S+|[A-Za-z]:\\[^\s`\"]+|`[^`]*[\\/][^`]*`", " ", text)
+    text = re.sub(r"https?://\S+|[A-Za-z]:\\[^\s`\"]+|(?<![\w/])/[\w.~-]+/[^\s`\"]*|`[^`]*[\\/][^`]*`", " ", text)
     text = " ".join(re.sub(r"[*_#`|>]", "", text).split())
     if len(text) <= 350:
         return text
     cut = max(text.rfind(c, 0, 350) for c in ".!?")
-    return text[:cut + 1 if cut > 80 else 350] + " Il resto è a schermo, signore."
+    return text[:cut + 1 if cut > 80 else 350] + " " + i18n.t("rest_on_screen")
 
 
 def is_yes(text: str) -> bool:
     words = re.sub(r"[^\w ]", " ", text.lower()).split()
-    return " ".join(words) in {"sì", "si", "confermo", "sì confermo", "si confermo", "procedi", "sì procedi",
-                               "si procedi", "va bene", "certo", "d accordo"}
+    return " ".join(words) in i18n.t("yes")
+
+
+def online_voices(lang: str) -> list[str]:
+    """Microsoft voices for a language; only the default one if the list cannot be fetched."""
+    try:
+        import edge_tts
+        found = asyncio.run(asyncio.wait_for(edge_tts.list_voices(), 6))
+        return sorted(v["ShortName"] for v in found if v["ShortName"].startswith(lang + "-"))
+    except Exception as e:
+        print(f"Voice list unavailable: {e}", file=sys.stderr)
+        return [VOICES[lang][0]]
 
 
 def online_wav(text: str, voice: str):
-    """Voce Microsoft in rete (es. it-IT-DiegoNeural): il testo letto viene inviato a Microsoft."""
+    """Microsoft online voice (e.g. it-IT-DiegoNeural): the spoken text is sent to Microsoft."""
     import av
     import edge_tts
     data = io.BytesIO()
@@ -123,7 +153,7 @@ def online_wav(text: str, voice: str):
         if chunk["type"] == "audio":
             data.write(chunk["data"])
     data.seek(0)
-    # winsound legge solo WAV: l'MP3 ricevuto va convertito
+    # the player only reads WAV: convert the received MP3
     with av.open(data) as mp3, wave.open(str(WAV), "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
@@ -135,16 +165,21 @@ def online_wav(text: str, voice: str):
 
 
 def piper_wav(text: str, voice: str):
-    global _voice
-    if _voice is None:
+    global _piper
+    if _piper[0] != voice:
         from piper import PiperVoice
-        _voice = PiperVoice.load(ROOT / "voci" / voice)
+        path = DATA / "voices" / voice
+        if not path.is_file():
+            from piper.download_voices import download_voice
+            path.parent.mkdir(parents=True, exist_ok=True)
+            download_voice(voice.removesuffix(".onnx"), path.parent)
+        _piper = (voice, PiperVoice.load(path))
     with wave.open(str(WAV), "wb") as f:
-        _voice.synthesize_wav(text, f)
+        _piper[1].synthesize_wav(text, f)
 
 
 class Player:
-    """Riproduzione che si può mettere in pausa, riprendere e riascoltare."""
+    """Playback that can be paused, resumed and replayed."""
 
     def __init__(self):
         self.data, self.rate, self.pos, self.stream, self.paused = None, 0, 0, None, False
@@ -202,24 +237,36 @@ class Player:
 player = Player()
 
 
-def say(text: str, voice: str = LOCAL_VOICE) -> float:
-    """Avvia la lettura e restituisce quanti secondi dura."""
+def say(text: str, voice: str) -> float:
+    """Start reading aloud and return the duration in seconds. A newer call replaces an older one."""
     text = speakable(text)
     if not text:
         return 0.0
     hush()
-    if voice.endswith(".onnx"):
-        piper_wav(text, voice)
-    else:
+    mine = _ticket
+    with _saying:  # one synthesis at a time: they share the WAV file
+        if mine != _ticket:
+            return 0.0
         try:
-            online_wav(text, voice)
-        except Exception as e:  # senza rete si ripiega sulla voce locale
-            print(f"Voce in rete non disponibile, uso quella locale: {e}", file=sys.stderr)
-            piper_wav(text, LOCAL_VOICE)
-    player.load(WAV)
-    player.play()
-    return len(player.data) / player.rate
+            if voice.endswith(".onnx"):
+                piper_wav(text, voice)
+            else:
+                try:
+                    online_wav(text, voice)
+                except Exception as e:  # offline: fall back to the local voice
+                    print(f"Online voice unavailable, using the local one: {e}", file=sys.stderr)
+                    piper_wav(text, VOICES[i18n.lang][1])
+        except Exception as e:  # no voice at all: the reply stays on screen
+            print(f"No voice available: {e}", file=sys.stderr)
+            return 0.0
+        if mine != _ticket:
+            return 0.0
+        player.load(WAV)
+        player.play()
+        return len(player.data) / player.rate
 
 
 def hush():
+    global _ticket
+    _ticket += 1
     player.stop()

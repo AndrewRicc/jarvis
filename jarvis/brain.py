@@ -1,38 +1,51 @@
-"""Collegamento a Claude Code. Ogni strumento passa da guard.check prima di essere eseguito."""
+"""Link to Claude Code. Every tool goes through guard.check before it runs."""
 import os
+import platform
+import subprocess
 from pathlib import Path
 
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher,
                               ResultMessage, TextBlock, ToolUseBlock, create_sdk_mcp_server, tool)
 
+from . import i18n
 from .guard import check
+from .system import WINDOWS, open_path
 
 PROMPT = Path(__file__).with_name("prompt.md")
 
 
-@tool("apri", "Apre un file, una cartella, un indirizzo web o un programma (percorso completo o nome).",
+@tool("open", "Opens a file, folder, web address or program (full path or name).",
       {"target": str})
-async def apri(args):
+async def open_target(args):
     try:
-        os.startfile(args["target"])
-    except OSError as e:
-        return {"content": [{"type": "text", "text": f"Non riesco ad aprirlo: {e}"}], "is_error": True}
-    return {"content": [{"type": "text", "text": "Aperto."}]}
+        open_path(args["target"])
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"content": [{"type": "text", "text": f"Could not open it: {e}"}], "is_error": True}
+    return {"content": [{"type": "text", "text": "Opened."}]}
 
 
 def friendly(error: str) -> str:
     low = error.lower()
-    if "log" in low and "in" in low and ("not logged" in low or "/login" in low or "auth" in low):
-        return "Claude Code non è autenticato, signore. Apra un terminale, avvii claude e faccia l'accesso."
+    if "not logged" in low or "/login" in low or "auth" in low or "api key" in low:
+        return i18n.t("err_login")
     if "limit" in low:
-        return "Abbiamo raggiunto il limite del piano Claude, signore. Riproviamo più tardi."
+        return i18n.t("err_limit")
     if "connect" in low or "network" in low or "fetch failed" in low:
-        return "Non riesco a raggiungere Claude, signore. Controlli la connessione."
-    return f"Qualcosa è andato storto: {error[:200]}"
+        return i18n.t("err_network")
+    return i18n.t("err_generic", error=error[:200])
+
+
+def system_prompt() -> str:
+    apps = (r"To find an installed program, look for its `.lnk` shortcut in the Start menu "
+            r"(`C:\ProgramData\Microsoft\Windows\Start Menu\Programs` and `%APPDATA%\Microsoft\Windows\Start Menu\Programs`)."
+            if WINDOWS else "Installed programs are in `/Applications` on macOS and listed by `.desktop` files on Linux.")
+    name = {"Darwin": "macOS"}.get(platform.system(), platform.system())
+    return (PROMPT.read_text("utf-8").replace("{os}", name).replace("{apps}", apps)
+            .replace("{language}", i18n.t("english_name")).replace("{sir}", i18n.t("sir")))
 
 
 class Plan:
-    """Azioni approvate tutte insieme: valgono solo identiche a quelle mostrate, e solo per questa richiesta."""
+    """Actions approved together: valid only exactly as shown, and only for this request."""
     KEYS = {"Write": "file_path", "Edit": "file_path", "Bash": "command", "PowerShell": "command"}
 
     def __init__(self, confirm):
@@ -46,10 +59,10 @@ class Plan:
         return (tool, value) if value else None
 
     async def propose(self, actions) -> bool:
-        calls = [(a["strumento"], {self.KEYS[a["strumento"]]: a["argomento"]}) for a in actions]
-        if not 0 < len(calls) <= 8:  # oltre, non si leggono prima di dire sì
-            raise ValueError("Il piano deve avere da 1 a 8 azioni.")
-        # la domanda nasce dagli argomenti veri, non dal riassunto del modello
+        calls = [(a["tool"], {self.KEYS[a["tool"]]: a["argument"]}) for a in actions]
+        if not 0 < len(calls) <= 8:  # more than that cannot be read before saying yes
+            raise ValueError("A plan must have 1 to 8 actions.")
+        # the question is built from the real arguments, not the model's summary
         lines = [d for d in (check(t, a) for t, a in calls) if d]
         ok = not lines or await self.confirm("\n".join(lines)) is True
         if ok:
@@ -60,15 +73,15 @@ class Plan:
         key = self.key(tool, args)
         if key not in self.approved:
             return False
-        if self.KEYS[tool] == "command":  # un comando approvato si esegue una volta
+        if self.KEYS[tool] == "command":  # an approved command runs once
             self.approved.discard(key)
         return True
 
 
-PLAN_SCHEMA = {"type": "object", "required": ["azioni"], "properties": {"azioni": {"type": "array", "items": {
-    "type": "object", "required": ["strumento", "argomento"], "properties": {
-        "strumento": {"type": "string", "enum": list(Plan.KEYS)},
-        "argomento": {"type": "string", "description": "percorso completo del file, o comando esatto"}}}}}}
+PLAN_SCHEMA = {"type": "object", "required": ["actions"], "properties": {"actions": {"type": "array", "items": {
+    "type": "object", "required": ["tool", "argument"], "properties": {
+        "tool": {"type": "string", "enum": list(Plan.KEYS)},
+        "argument": {"type": "string", "description": "full file path, or exact command"}}}}}}
 
 
 def make_hook(confirm, plan=None):
@@ -77,44 +90,50 @@ def make_hook(confirm, plan=None):
             question = check(data["tool_name"], data["tool_input"])
             ok = (question is None or (plan is not None and plan.allows(data["tool_name"], data["tool_input"]))
                   or await confirm(question) is True)
-        except Exception:  # nel dubbio non si esegue
+        except Exception:  # when in doubt, do not run
             ok = False
         out = {"hookEventName": "PreToolUse", "permissionDecision": "allow" if ok else "deny"}
         if not ok:
-            out["permissionDecisionReason"] = "L'utente non ha dato il consenso."
+            out["permissionDecisionReason"] = "The user did not give consent."
         return {"hookSpecificOutput": out}
     return hook
 
 
 class Brain:
-    def __init__(self, confirm, on_event):
+    def __init__(self, confirm, on_event, api_key=lambda: None):
+        self.api_key = api_key
+        self.confirm = confirm
         self.on_event = on_event
         self.client = None
         self.plan = Plan(confirm)
 
-        @tool("piano", "Chiede in una volta sola il consenso per più azioni, prima di eseguirle.", PLAN_SCHEMA)
-        async def piano(args):
+        @tool("plan", "Asks for consent to several actions at once, before running them.", PLAN_SCHEMA)
+        async def plan_tool(args):
             try:
-                ok = await self.plan.propose(args["azioni"])
+                ok = await self.plan.propose(args["actions"])
             except (KeyError, TypeError, ValueError) as e:
-                return {"content": [{"type": "text", "text": f"Piano non valido: {e}"}], "is_error": True}
-            text = "Approvato: esegui esattamente queste azioni." if ok else "Negato: non eseguire nessuna di queste azioni."
+                return {"content": [{"type": "text", "text": f"Invalid plan: {e}"}], "is_error": True}
+            text = "Approved: run exactly these actions." if ok else "Denied: do not run any of these actions."
             return {"content": [{"type": "text", "text": text}]}
 
-        self.options = ClaudeAgentOptions(
-            system_prompt={"type": "preset", "preset": "claude_code", "append": PROMPT.read_text("utf-8")},
-            setting_sources=[],  # niente impostazioni, plugin o CLAUDE.md personali
-            strict_mcp_config=True,  # niente connettori dell'account
-            mcp_servers={"jarvis": create_sdk_mcp_server("jarvis", tools=[apri, piano])},
-            hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(confirm, self.plan)], timeout=90)]},
-            env={"ENABLE_TOOL_SEARCH": "false"},  # apri e piano subito disponibili, senza doverli cercare
+        self.plan_tool = plan_tool
+
+    def options(self) -> ClaudeAgentOptions:
+        key = self.api_key()
+        return ClaudeAgentOptions(
+            system_prompt={"type": "preset", "preset": "claude_code", "append": system_prompt()},
+            setting_sources=[],  # no personal settings, plugins or CLAUDE.md
+            strict_mcp_config=True,  # no account connectors
+            mcp_servers={"jarvis": create_sdk_mcp_server("jarvis", tools=[open_target, self.plan_tool])},
+            hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(self.confirm, self.plan)], timeout=90)]},
+            env={"ENABLE_TOOL_SEARCH": "false", **({"ANTHROPIC_API_KEY": key} if key else {})},  # no tool search: open and plan are there at once
             cwd=str(Path.home()),
         )
 
     async def ask(self, text: str) -> str:
         try:
             if self.client is None:
-                client = ClaudeSDKClient(self.options)
+                client = ClaudeSDKClient(self.options())
                 await client.connect()
                 self.client = client
             self.plan.approved.clear()

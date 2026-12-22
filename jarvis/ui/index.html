@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Jarvis</title>
@@ -10,8 +10,8 @@
 html,body{height:100%;overflow:hidden;background:#050a10;color:#e8f4fa;font:400 16px/1.45 'Exo 2',Bahnschrift,system-ui,sans-serif;user-select:none}
 button,select{font:600 14px 'Exo 2',Bahnschrift,system-ui,sans-serif;border:0;border-radius:8px;padding:8px 16px;background:#1c242e;color:#e8f4fa;cursor:pointer}
 button:active{transform:scale(.97)}
-/* scrollbar sottile nel colore scelto; il bordo trasparente la allarga al passaggio del mouse.
-   Non aggiungere scrollbar-width/scrollbar-color: Chromium ignorerebbe queste regole. */
+/* thin scrollbar in the chosen color; the transparent border widens it on hover.
+   Do not add scrollbar-width/scrollbar-color: Chromium would ignore these rules. */
 ::-webkit-scrollbar{width:12px;height:12px}
 ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
 ::-webkit-scrollbar-thumb{background:rgba(var(--c),.28) content-box;border:4px solid transparent;border-radius:99px;min-height:40px}
@@ -65,7 +65,20 @@ body:not(.history) #history,body:not(.history) #latest{opacity:0;visibility:hidd
 .m s{display:block;height:100%;width:0;background:rgb(var(--c));transition:width .6s ease-out}
 #wave{width:100%;height:12vh}
 #log{list-style:none}#log li{margin-bottom:10px;overflow-wrap:anywhere}
-.plancia .hud{display:block}
+.console .hud{display:block}
+
+/* first-run setup: the core on top, one question, answers to click */
+#setup{left:0;right:0;top:50vh;bottom:4vh;display:none;flex-direction:column;align-items:center;gap:18px;padding:0 24px}
+.setup #setup{display:flex}
+.setup:not(.bar) #orb{left:32vw;top:5vh;width:36vw;height:42vh}
+.setup #t,.setup #r,.setup #controls,.setup .hud,.setup #st,.setup #gear,.setup #history,.setup #latest,.setup #panel{display:none}
+#question{font-size:clamp(18px,2vw,26px);font-weight:300;text-align:center}
+#choices{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:10px;max-width:760px;overflow:auto;min-height:0}
+#choices button,#nav button{padding:11px 20px;border:1px solid rgba(var(--c),.6)}
+#choices button[aria-pressed=true],#nav .main{background:rgb(var(--c));color:#04131b}
+#choices input{width:340px;padding:11px 12px;border-radius:8px;border:1px solid rgba(var(--c),.4);background:#0d151e;color:#e8f4fa;font:inherit}
+#choices p{width:100%;text-align:center;color:#9fc2d4}
+#nav{display:flex;gap:10px;margin-top:auto}
 
 .bar #orb{left:12px;top:12px;width:110px;height:calc(100vh - 24px)}
 .bar #st{left:136px;top:10px}
@@ -77,7 +90,7 @@ body:not(.history) #history,body:not(.history) #latest{opacity:0;visibility:hidd
 .bar #controls{left:auto;right:14px;bottom:12px;transform:none;flex-direction:column;gap:6px}
 .bar #controls button{padding:7px 14px}
 .bar #t,.bar #r{right:160px}
-/* movimento: entra in 250 ms, esce in 200 verso il punto da cui è venuto */
+/* motion: enters in 250 ms, leaves in 200 toward where it came from */
 button{transition:transform .15s ease-out,background-color .2s ease-out}
 #panel{transform-origin:calc(100% - 60px) 30px;transition:opacity .25s ease-out,visibility .25s,transform .25s cubic-bezier(.22,1,.36,1)}
 body:not(.settings) #panel{transform:scale(.95);transition-duration:.2s}
@@ -89,61 +102,71 @@ body:not(.history) #latest{translate:0 10px}
 </style>
 </head>
 <body>
-<span id="st">In attesa</span>
+<span id="st"></span>
 <canvas id="orb" aria-hidden="true"></canvas>
 <div id="t" aria-live="polite"></div>
 <div id="r" aria-live="polite"></div>
-<div id="ask"><button id="yes">Sì, procedi</button><button id="no">Annulla</button></div>
-<button id="gear">Impostazioni</button>
+<div id="ask"><button id="yes" data-i18n="yes_button"></button><button id="no" data-i18n="cancel"></button></div>
+<button id="gear"></button>
 <div id="controls">
-<button id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="miclabel">Parla</span></button>
+<button id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="miclabel"></span></button>
 <button id="speech" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="speechicon"/></svg><span id="speechlabel"></span></button>
 </div>
-<div id="history" role="log" aria-label="Cronologia" tabindex="0"></div>
-<button id="latest">Torna all'ultimo</button>
+<div id="history" role="log" tabindex="0"></div>
+<button id="latest" data-i18n="latest"></button>
 <div id="panel">
-<nav id="menu" role="tablist" aria-label="Impostazioni">
-<button role="tab" data-page="aspetto" aria-selected="true">Aspetto</button>
-<button role="tab" data-page="microfono" aria-selected="false">Microfono</button>
-<button role="tab" data-page="conversazione" aria-selected="false">Conversazione</button>
+<nav id="menu" role="tablist">
+<button role="tab" data-page="appearance" aria-selected="true" data-i18n="appearance"></button>
+<button role="tab" data-page="voice" aria-selected="false" data-i18n="voice"></button>
+<button role="tab" data-page="microphone" aria-selected="false" data-i18n="microphone"></button>
+<button role="tab" data-page="conversation" aria-selected="false" data-i18n="conversation"></button>
 </nav>
-<section class="page" id="aspetto"><h2>Aspetto</h2>
-<label>Stile <select id="stile"><option value="reattore">Reattore</option><option value="ologramma">Ologramma</option><option value="plancia">Plancia di comando</option></select></label>
-<label>Colore <select id="colore"><option value="ciano">Ciano</option><option value="ambra">Ambra</option><option value="rosso">Rosso</option></select></label>
+<section class="page" id="appearance"><h2 data-i18n="appearance"></h2>
+<label><span data-i18n="style"></span><select id="style"><option value="reactor" data-i18n="reactor"></option><option value="hologram" data-i18n="hologram"></option><option value="console" data-i18n="console"></option></select></label>
+<label><span data-i18n="color"></span><select id="color"><option value="cyan" data-i18n="cyan"></option><option value="amber" data-i18n="amber"></option><option value="red" data-i18n="red"></option></select></label>
 </section>
-<section class="page" id="microfono" hidden><h2>Microfono</h2>
-<label>Ascolta da <select id="device"></select></label>
-<p>La scelta vale dalla prossima richiesta. Un microfono collegato ora compare riavviando Jarvis.</p>
+<section class="page" id="voice" hidden><h2 data-i18n="voice"></h2>
+<label><span data-i18n="language"></span><select id="lang"></select></label>
+<label><span data-i18n="voice"></span><select id="voicename"></select></label>
+<p data-i18n="online_note"></p>
 </section>
-<section class="page" id="conversazione" hidden><h2>Conversazione</h2>
-<p>Jarvis ricorda quello che vi siete detti finché resta aperto.</p>
-<button id="new">Nuova conversazione</button>
+<section class="page" id="microphone" hidden><h2 data-i18n="microphone"></h2>
+<label><span data-i18n="listen_from"></span><select id="device"></select></label>
+<p data-i18n="mic_note"></p>
+</section>
+<section class="page" id="conversation" hidden><h2 data-i18n="conversation"></h2>
+<p data-i18n="memory_note"></p>
+<button id="new" data-i18n="new_conversation"></button>
+<button id="rerun" data-i18n="run_setup"></button>
 </section>
 </div>
-<div class="hud l"><h3>Sistema</h3>
-<div class="m"><span>Processore</span><b id="cpu"></b><u><s id="cpub"></s></u></div>
-<div class="m"><span>Memoria</span><b id="ram"></b><u><s id="ramb"></s></u></div>
-<div class="m"><span>Disco C:</span><b id="disk"></b><u><s id="diskb"></s></u></div>
+<div id="setup"><h1 id="question" aria-live="polite"></h1><div id="choices"></div><div id="nav"></div></div>
+<div class="hud l"><h3 data-i18n="system"></h3>
+<div class="m"><span data-i18n="cpu"></span><b id="cpu"></b><u><s id="cpub"></s></u></div>
+<div class="m"><span data-i18n="memory"></span><b id="ram"></b><u><s id="ramb"></s></u></div>
+<div class="m"><span data-i18n="disk"></span><b id="disk"></b><u><s id="diskb"></s></u></div>
 <canvas id="wave" aria-hidden="true"></canvas></div>
 <div class="hud rt"><h3 id="clock"></h3><ol id="log"></ol></div>
 <script>
 const $ = id => document.getElementById(id);
 const api = () => window.pywebview && window.pywebview.api;
-const COLORS = { ciano: '79,216,255', ambra: '255,182,72', rosso: '255,107,74' };
-const LABELS = { pronto: 'In attesa', ascolto: 'La ascolto', lavoro: 'Ci sto lavorando', parlo: 'Rispondo', conferma: 'Aspetto il suo sì' };
-const MIC = { ascolto: 'Invia', lavoro: 'Interrompi' };
-const SPEECH = { playing: ['Pausa', 'M9 5v14M15 5v14'], paused: ['Riprendi', 'M7 5l12 7-12 7z'], ended: ['Riascolta', 'M5 12a7 7 0 1 0 2-5M7 3v4h4'] };
-let state = 'pronto', style = 'reattore', rgb = COLORS.ciano;
+const COLORS = { cyan: '79,216,255', amber: '255,182,72', red: '255,107,74' };
+let T_ = {}, language = 'en', languages = {};  // texts from jarvis/locales
+const LABELS = { idle: 'waiting', listening: 'listening', working: 'working', speaking: 'speaking', confirming: 'confirming' };
+const MIC = { listening: 'send', working: 'stop' };
+const SPEECH = { playing: ['pause', 'M9 5v14M15 5v14'], paused: ['resume', 'M7 5l12 7-12 7z'], ended: ['replay', 'M5 12a7 7 0 1 0 2-5M7 3v4h4'] };
+let speechMode = 'ended';
+let state = 'idle', style = 'reactor', rgb = COLORS.cyan;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const OUT = 'cubic-bezier(.22,1,.36,1)';
-// righe che salgono una dopo l'altra: prima il contenitore (delay), poi il contenuto
+// rows rising one after another: container first (delay), then content
 function rise(els, delay = 0) {
   [...els].forEach((el, i) => el.animate(
     [{ opacity: 0, transform: calm ? 'none' : 'translateY(12px)' }, { opacity: 1, transform: 'none' }],
     { duration: 220, delay: delay + i * 30, easing: OUT, fill: 'backwards' }));
 }
-// il nucleo cambia posto lungo un arco: si misura prima e dopo, poi si anima la differenza
+// the core moves along an arc: measure before and after, then animate the difference
 function moveOrb(change, opening) {
   const orb = $('orb'), a = orb.getBoundingClientRect();
   orb.getAnimations().forEach(x => x.cancel());
@@ -152,7 +175,7 @@ function moveOrb(change, opening) {
   if (calm) return orb.animate([{ opacity: 0 }, { opacity: 1 }], 200);
   const dx = a.left + a.width / 2 - b.left - b.width / 2, dy = a.top + a.height / 2 - b.top - b.height / 2;
   const scale = Math.min(a.width, a.height) / Math.min(b.width, b.height);
-  const bx = dx / 2 - dy * .25, by = dy / 2 + dx * .25;  // punto di controllo fuori dalla retta
+  const bx = dx / 2 - dy * .25, by = dy / 2 + dx * .25;  // control point off the straight line
   orb.animate(Array.from({ length: 13 }, (_, i) => {
     const t = i / 12, u = 1 - t;
     return { transform: `translate(${u * u * dx + 2 * u * t * bx}px,${u * u * dy + 2 * u * t * by}px) scale(${scale + (1 - scale) * t})` };
@@ -160,8 +183,17 @@ function moveOrb(change, opening) {
 }
 
 const ui = {
-  state(s) { state = s; $('st').textContent = LABELS[s]; $('miclabel').textContent = MIC[s] || 'Parla'; if (['ascolto', 'lavoro', 'conferma'].includes(s)) view(''); if (s === 'ascolto' || s === 'lavoro') $('speech').hidden = true; },
-  speech(mode) { if (state === 'ascolto' || state === 'lavoro') return; const [label, icon] = SPEECH[mode]; $('speech').hidden = false; if ($('speechlabel').textContent !== label) for (const el of [$('speechicon').parentNode, $('speechlabel')]) el.animate([{ opacity: 0, filter: 'blur(3px)', transform: calm ? 'none' : 'scale(.8)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 180, easing: OUT }); $('speechlabel').textContent = label; $('speechicon').setAttribute('d', icon); },
+  strings(t, code) {
+    T_ = t; language = code; document.documentElement.lang = code;
+    for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t[el.dataset.i18n];
+    $('gear').textContent = t[shown() === 'settings' ? 'close' : 'settings'];
+    $('st').textContent = t[LABELS[state]]; $('miclabel').textContent = t[MIC[state] || 'talk'];
+    $('speechlabel').textContent = t[SPEECH[speechMode][0]];
+    $('history').setAttribute('aria-label', t.history); $('menu').setAttribute('aria-label', t.settings);
+  },
+  setup(list) { languages = list; view(''); $('lang').replaceChildren(...Object.entries(list).map(([c, n]) => new Option(n, c))); document.body.classList.add('setup'); step(0); },
+  state(s) { state = s; $('st').textContent = T_[LABELS[s]] || ''; $('miclabel').textContent = T_[MIC[s] || 'talk'] || ''; if (['listening', 'working', 'confirming'].includes(s)) view(''); if (s === 'listening' || s === 'working') $('speech').hidden = true; },
+  speech(mode) { if (state === 'listening' || state === 'working') return; speechMode = mode; const [key, icon] = SPEECH[mode], label = T_[key]; $('speech').hidden = false; if ($('speechlabel').textContent !== label) for (const el of [$('speechicon').parentNode, $('speechlabel')]) el.animate([{ opacity: 0, filter: 'blur(3px)', transform: calm ? 'none' : 'scale(.8)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 180, easing: OUT }); $('speechlabel').textContent = label; $('speechicon').setAttribute('d', icon); },
   history(who, text) { const end = atEnd(), m = document.createElement('div'); m.className = 'msg ' + who; m.textContent = text; $('history').append(m); if (shown() === 'history') rise([m]); if (end) $('history').scrollTop = $('history').scrollHeight; },
   clear() { $('history').replaceChildren(); $('speech').hidden = true; view(''); },
   heard(x) { $('t').textContent = x; },
@@ -170,7 +202,7 @@ const ui = {
   bar(on) { if (on) { view('', false); $('orb').getAnimations().forEach(x => x.cancel()); } document.body.classList.toggle('bar', on); },
   ask(q) { $('r').textContent = q; document.body.classList.add('asking'); rise($('ask').children, 120); },
   answered() { document.body.classList.remove('asking'); },
-  look(s, c) { style = s; rgb = COLORS[c] || COLORS.ciano; $('stile').value = s; $('colore').value = c; document.documentElement.style.setProperty('--c', rgb); document.body.classList.toggle('plancia', s === 'plancia'); },
+  look(s, c) { style = s; rgb = COLORS[c] || COLORS.cyan; $('style').value = s; $('color').value = c; document.documentElement.style.setProperty('--c', rgb); document.body.classList.toggle('console', s === 'console'); },
   system(cpu, ram, disk) { for (const [k, v] of [['cpu', cpu], ['ram', ram], ['disk', disk]]) { $(k).textContent = v + '%'; $(k + 'b').style.width = v + '%'; } }
 };
 
@@ -179,22 +211,96 @@ $('no').onclick = () => api().answer(false);
 $('mic').onclick = () => api().mic();
 const shown = () => ['settings', 'history'].find(v => document.body.classList.contains(v)) || '';
 const atEnd = () => { const h = $('history'); return h.scrollHeight - h.scrollTop - h.clientHeight < 4; };
-let away = false;  // nella cronologia si è risaliti: tornando in fondo si chiude
+let away = false;  // scrolled up in history: returning to the bottom closes it
 async function view(name, move = true) {
   const before = shown();
   if (name === before) return;
   const change = () => { document.body.classList.toggle('settings', name === 'settings'); document.body.classList.toggle('history', name === 'history'); };
-  // tra impostazioni e cronologia il nucleo è già al suo posto
+  // between settings and history the core is already in place
   if (move && !(name && before)) moveOrb(change, !!name); else change();
-  $('gear').textContent = name === 'settings' ? 'Chiudi' : 'Impostazioni';
+  $('gear').textContent = T_[name === 'settings' ? 'close' : 'settings'];
   if (name === 'history') { $('history').scrollTop = $('history').scrollHeight; away = false; rise([...$('history').children].slice(-10).reverse(), 120); }
   if (name === 'settings') rise([...$('menu').children, ...document.querySelector('.page:not([hidden])').children], 80);
   if (!api()) return;
   api().panel(name !== '');
   if (name !== 'settings') return;
+  await Promise.all([fillLanguages(), fillVoices(), fillMics()]);
+}
+const option = ([value, label]) => new Option(label, value);
+async function voiceList() {
+  const v = await api().voices();
+  const items = [...v.online.map(n => [n, n.split('-').slice(2).join('-').replace(/(Multilingual)?Neural$/, '') + ' (' + n.slice(0, 5) + ')']), [v.local, T_.local_voice]];
+  return { items, chosen: v.chosen };
+}
+async function fillVoices() { const { items, chosen } = await voiceList(); $('voicename').replaceChildren(...items.map(option)); $('voicename').value = chosen; }
+async function fillMics() {
   const { names, chosen } = await api().mics();
-  $('device').replaceChildren(new Option('Predefinito di Windows', ''), ...names.map(n => new Option(n, n)));
+  $('device').replaceChildren(new Option(T_.system_default, ''), ...names.map(n => new Option(n, n)));
   $('device').value = chosen;
+}
+async function fillLanguages() {
+  if (!Object.keys(languages).length) languages = await api().languages();
+  $('lang').replaceChildren(...Object.entries(languages).map(option)); $('lang').value = language;
+}
+
+// ---- first-run setup: Jarvis asks by voice, the answers are clicks
+const STEPS = ['language', 'style', 'color', 'voice', 'mic', 'claude', 'model'];
+let at = 0;
+function button(label, click, cls) { const b = document.createElement('button'); b.textContent = label; b.onclick = click; if (cls) b.className = cls; return b; }
+function choices(items, chosen, pick) {
+  $('choices').replaceChildren(...items.map(([value, label]) => {
+    const b = button(label, () => { for (const o of $('choices').children) o.setAttribute('aria-pressed', o === b); pick(value); });
+    b.setAttribute('aria-pressed', value === chosen); return b;
+  }));
+  rise($('choices').children, 80);
+}
+function nav(next, label) {
+  $('nav').replaceChildren(...(at > 0 ? [button(T_.back, () => step(at - 1))] : []), ...(next ? [button(label || T_.next, next, 'main')] : []));
+}
+async function step(i) {
+  at = i;
+  const name = STEPS[i], here = () => at === i && document.body.classList.contains('setup');
+  $('choices').replaceChildren(); nav(name === 'language' || name === 'model' ? null : () => step(i + 1));
+  if (name === 'language') {
+    $('question').textContent = 'Language · Lingua · Idioma · Langue · Sprache';
+    choices(Object.entries(languages), '', async code => { await api().set_language(code); step(1); });
+    return;
+  }
+  $('question').textContent = T_['w_' + name];
+  if (name !== 'model') api().say('w_' + name);
+  const look = () => [$('style').value, $('color').value];
+  if (name === 'style' || name === 'color') {
+    const values = name === 'style' ? ['reactor', 'hologram', 'console'] : ['cyan', 'amber', 'red'];
+    choices(values.map(v => [v, T_[v]]), $(name).value, v => { $(name).value = v; ui.look(...look()); api().save(...look()); });
+  } else if (name === 'voice') {
+    const { items, chosen } = await voiceList();
+    if (!here()) return;
+    choices(items, chosen, v => api().set_voice(v));
+    const note = document.createElement('p'); note.textContent = T_.online_note; $('choices').append(note);
+  } else if (name === 'mic') {
+    const { names, chosen } = await api().mics();
+    if (here()) choices([['', T_.system_default], ...names.map(n => [n, n])], chosen, v => api().set_mic(v));
+  } else if (name === 'claude') claudeStep(i, here);
+  else modelStep(here);
+}
+async function claudeStep(i, here) {
+  const status = document.createElement('p'), key = document.createElement('input');
+  key.type = 'password'; key.placeholder = T_.api_key; key.setAttribute('aria-label', T_.api_key); key.autocomplete = 'off';
+  const show = ok => { if (!here()) return; status.textContent = T_[ok ? 'signed_in' : 'signed_out']; nav(() => step(i + 1), T_[ok ? 'next' : 'skip']); };
+  $('choices').replaceChildren(
+    button(T_.sign_in, async () => { status.textContent = T_.signing_in; show(await api().claude_login()); }),
+    key, button(T_.save, async () => { const ok = await api().set_api_key(key.value); key.value = ''; show(ok); }), status);
+  show(await api().claude_status());
+}
+async function modelStep(here) {
+  const status = document.createElement('p'); status.textContent = T_.downloading; $('choices').replaceChildren(status); nav(null);
+  api().say('w_model');
+  const error = await api().prepare();
+  if (!here()) return;
+  if (error) { status.textContent = error; $('choices').append(button(T_.retry, () => modelStep(here))); nav(null); return; }
+  status.textContent = $('question').textContent = T_.w_done.replace('{key}', T_['hotkey']);
+  api().say('w_done');
+  nav(() => { document.body.classList.remove('setup'); api().finish_setup(); }, T_.finish);
 }
 $('gear').onclick = () => view(shown() === 'settings' ? '' : 'settings');
 $('latest').onclick = () => view('');
@@ -202,7 +308,7 @@ $('speech').onclick = () => api().speech();
 $('history').onscroll = () => { if (shown() !== 'history') return; if (!atEnd()) away = true; else if (away) view(''); };
 addEventListener('wheel', e => {
   const b = document.body.classList;
-  if (b.contains('bar') || b.contains('asking') || b.contains('settings')) return;
+  if (b.contains('bar') || b.contains('asking') || b.contains('settings') || b.contains('setup')) return;
   if (!b.contains('history')) {
     const readingReply = $('r').contains(e.target) && $('r').scrollTop > 0;
     if (e.deltaY < 0 && $('history').childElementCount && !readingReply) view('history');
@@ -216,7 +322,10 @@ for (const tab of $('menu').children) tab.onclick = () => {
 };
 $('device').onchange = () => api().set_mic($('device').value);
 $('new').onclick = () => { api().reset(); view(''); };
-$('stile').onchange = $('colore').onchange = () => { ui.look($('stile').value, $('colore').value); api().save($('stile').value, $('colore').value); };
+$('rerun').onclick = () => api().run_setup();
+$('lang').onchange = async () => { await api().set_language($('lang').value); fillVoices(); fillMics(); };
+$('voicename').onchange = () => api().set_voice($('voicename').value);
+$('style').onchange = $('color').onchange = () => { ui.look($('style').value, $('color').value); api().save($('style').value, $('color').value); };
 addEventListener('keydown', e => {
   if (e.key === 'PageUp' && !shown() && $('history').childElementCount && !document.body.classList.contains('bar')) view('history');
   if (e.key !== 'Escape') return;
@@ -265,20 +374,20 @@ function hologram(g, R) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  // a riposo bastano 30 fotogrammi: meno CPU
-  if (state === 'pronto' && now - last < 32) return;
+  // 30 fps is enough when idle: less CPU
+  if (state === 'idle' && now - last < 32) return;
   const dt = Math.min((now - last) / 1000, .05); last = now;
-  amp += ((state === 'ascolto' || state === 'parlo' ? 1 : .15) - amp) * .1;
-  speed += ((state === 'lavoro' ? 4 : 1) - speed) * .05;
+  amp += ((state === 'listening' || state === 'speaking' ? 1 : .15) - amp) * .1;
+  speed += ((state === 'working' ? 4 : 1) - speed) * .05;
   if (!calm) T += dt * speed;
   const [g, w, h] = ctx($('orb')), R = Math.min(w, h) / 2;
   g.translate(w / 2, h / 2); g.globalCompositeOperation = 'lighter';
-  (style === 'ologramma' ? hologram : reactor)(g, R);
-  if (style === 'plancia') {
+  (style === 'hologram' ? hologram : reactor)(g, R);
+  if (style === 'console') {
     const [a, W, H] = ctx($('wave')); a.beginPath();
     for (let x = 0; x <= W; x += 3) a.lineTo(x, H / 2 + Math.sin(x * .09 + T * 8) * Math.sin(x * .023 - T * 3) * H * .45 * amp);
     a.strokeStyle = col(.9); a.stroke();
-    $('clock').textContent = new Date().toLocaleTimeString('it-IT');
+    $('clock').textContent = new Date().toLocaleTimeString(language);
   }
 }
 requestAnimationFrame(frame);

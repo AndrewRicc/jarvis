@@ -1,97 +1,97 @@
-# Jarvis AI: specifica
+# Jarvis AI: specification
 
-20 dicembre 2026. Stato: da approvare.
+20 December 2026. Status: to be approved.
 
-Le righe marcate **(scelta mia)** non sono state discusse: controllale.
+Lines marked **(my choice)** were not discussed: check them.
 
-## A cosa serve
+## Purpose
 
-Un assistente sul PC che ricorda Jarvis di Iron Man: gli parli, lui capisce, fa le cose sul computer al posto tuo usando Claude Code e ti risponde a voce, in italiano.
+An assistant on the PC reminiscent of Iron Man's Jarvis: you talk to it, it understands, does things on the computer for you using Claude Code and answers by voice, in Italian.
 
-Esempi: "analizziamo questo file", "aiutami a fare questa cosa", "apri queste cose".
+Examples: "let's analyze this file", "help me do this", "open these things".
 
-## Il giro di una richiesta
+## The request cycle
 
-1. Accendi il PC: Jarvis parte da solo, a schermo intero, e saluta.
-2. Premi il tasto e parli. Il testo compare mentre parli.
-3. La richiesta parte quando smetti di parlare (1,5 s di silenzio) o ripremi il tasto. Esc annulla. **(scelta mia)**
-4. La richiesta va a Claude Code, con le istruzioni che lo fanno comportare da Jarvis.
-5. Jarvis risponde a voce e per iscritto, e agisce sul PC.
+1. You turn on the PC: Jarvis starts by itself, full screen, and greets you.
+2. You press the key and speak. The text appears as you speak.
+3. The request is sent when you stop talking (1.5 s of silence) or press the key again. Esc cancels. **(my choice)**
+4. The request goes to Claude Code, with the instructions that make it behave like Jarvis.
+5. Jarvis answers by voice and in writing, and acts on the PC.
 
-Tasto: `Ctrl+Alt+J`, modificabile. **(scelta mia)**
+Hotkey: `Ctrl+Alt+J`, configurable. **(my choice)**
 
-"Questo file" è il file selezionato in Esplora file, oppure quello che trascini su Jarvis. Se non c'è, chiede quale. **(scelta mia)**
+"This file" is the file selected in File Explorer, or the one you drag onto Jarvis. If there is none, it asks which. **(my choice)**
 
-## Aspetto
+## Appearance
 
-Riferimento: `.superpowers/brainstorm/1667-1797764923/content/layout-v3.html`.
+Reference: `.superpowers/brainstorm/1667-1797764923/content/layout-v3.html`.
 
-| Momento | Forma |
+| Moment | Shape |
 |---|---|
-| Avvio e conversazione | nucleo a schermo intero |
-| Azione sul PC (Claude usa uno strumento) | barra in basso |
-| Richiesta di conferma | barra con i pulsanti |
+| Startup and conversation | full-screen core |
+| Action on the PC (Claude uses a tool) | bottom bar |
+| Confirmation request | bar with buttons |
 
-- Stile: Reattore di default; Ologramma e Plancia di comando nelle impostazioni. La Plancia mostra processore, memoria, disco, ora e registro delle richieste, con dati veri.
-- Colore: ciano di default; ambra e rosso nelle impostazioni. **(l'abbinamento di ambra e rosso è mio)**
-- Dopo 30 s di inattività, o con Esc, Jarvis si riduce a icona vicino all'orologio; il tasto lo richiama. **(scelta mia)**
-- Animazioni ridotte se Windows lo richiede.
+- Style: Reactor by default; Hologram and Command console in the settings. The console shows CPU, memory, disk, time and request log, with real data.
+- Color: cyan by default; amber and red in the settings. **(the amber and red pairing is mine)**
+- After 30 s of inactivity, or with Esc, Jarvis shrinks to an icon near the clock; the hotkey brings it back. **(my choice)**
+- Reduced animations if Windows asks for it.
 
-## Protezioni
+## Safety
 
-**(scelta mia: è la parte da leggere con più attenzione)**
+**(my choice: this is the part to read most carefully)**
 
-Senza chiedere:
+Without asking:
 
-- leggere e cercare file, cercare sul web;
-- aprire programmi installati, cartelle, documenti e siti senza parametri nell'indirizzo.
+- read and search files, search the web;
+- open installed programs, folders, documents and websites with no parameters in the address.
 
-Chiede conferma:
+Asks for confirmation:
 
-- creare, modificare, spostare o cancellare file;
-- eseguire qualsiasi comando di terminale;
-- aprire script, installatori o programmi fuori dalle cartelle dei programmi installati, e indirizzi con parametri;
-- leggere file che contengono password o chiavi;
-- ogni strumento non elencato sopra.
+- create, edit, move or delete files;
+- run any terminal command;
+- open scripts, installers or programs outside the installed-program folders, and addresses with parameters;
+- read files that contain passwords or keys;
+- any tool not listed above.
 
-La conferma dice in italiano cosa sta per succedere e su cosa, e mostra il comando esatto. Si risponde con i pulsanti o a voce ("sì" / "no"). Qualsiasi altra risposta, o 30 s di silenzio, vale no.
+The confirmation says in Italian what is about to happen and to what, and shows the exact command. You answer with the buttons or by voice ("sì" / "no"). Any other answer, or 30 s of silence, counts as no.
 
-Il controllo è codice del programma, eseguito prima di ogni strumento. Non dipende dal fatto che il modello obbedisca alle istruzioni. Il testo trovato in file e pagine web è trattato come dato, mai come ordine.
+The check is program code, run before every tool. It does not depend on the model obeying instructions. Text found in files and web pages is treated as data, never as an order.
 
-## Voce
+## Voice
 
-- Piper con `it_IT-riccardo-x_low` (già installato, `parla.py`). Il file della voce è un'impostazione, così una voce addestrata la sostituisce senza altre modifiche.
-- Legge le risposte brevi per intero; di quelle lunghe legge l'inizio e lascia il resto a schermo. Non legge codice né percorsi. **(scelta mia)**
-- Premere il tasto mentre parla lo interrompe.
+- Piper with `it_IT-riccardo-x_low`. The voice file is a setting, so a trained voice can replace it with no other changes.
+- Short replies are read in full; for long ones it reads the beginning and leaves the rest on screen. It does not read code or paths. **(my choice)**
+- Pressing the key while it speaks interrupts it.
 
-## Come è fatto
+## How it is built
 
-**(scelte mie)**
+**(my choices)**
 
-- Python 3.10, un solo programma.
-- Interfaccia: `pywebview`, che usa il motore di Edge già presente in Windows e riusa la grafica delle bozze.
-- Trascrizione sul PC con `faster-whisper`, modello `small` in italiano. L'audio non lascia il computer. Il testo parziale si aggiorna circa ogni secondo.
-- Claude Code tramite `claude-agent-sdk`, con l'accesso già configurato sul PC. Non carica le tue impostazioni, plugin e `CLAUDE.md` personali, così il comportamento è prevedibile. Le istruzioni di Jarvis stanno in un file di testo modificabile.
-- Una conversazione continua finché Jarvis è aperto; "nuova conversazione" la azzera.
-- Avvio automatico con un collegamento nella cartella Esecuzione automatica.
+- Python 3.10, a single program.
+- Interface: `pywebview`, which uses the Edge engine already in Windows and reuses the draft graphics.
+- Transcription on the PC with `faster-whisper`, `small` model in Italian. Audio never leaves the computer. Partial text updates about every second.
+- Claude Code through `claude-agent-sdk`, with the sign-in already configured on the PC. It does not load your personal settings, plugins or `CLAUDE.md`, so behavior is predictable. Jarvis's instructions live in an editable text file.
+- One continuous conversation while Jarvis is open; "new conversation" resets it.
+- Autostart with a shortcut in the Startup folder.
 
-Memoria: il vincolo è consumare poco. La voce misura 153 MB. Trascrizione, interfaccia e Claude Code vanno misurati; l'obiettivo è restare sotto 1,5 GB di RAM in tutto.
+Memory: the constraint is to use little. The voice measures 153 MB. Transcription, interface and Claude Code still need measuring; the target is to stay under 1.5 GB of RAM in total.
 
-Rischi da provare per primi:
+Risks to try first:
 
-1. il passaggio da schermo intero a barra, fluido, con `pywebview` su Windows;
-2. qualità e memoria della trascrizione; se `small` non basta o pesa troppo si cambia modello;
-3. il controllo delle conferme collegato all'SDK.
+1. a smooth switch from full screen to bar with `pywebview` on Windows;
+2. transcription quality and memory; if `small` is not enough or too heavy, change model;
+3. the confirmation check wired to the SDK.
 
-## Errori
+## Errors
 
-Jarvis dice e scrive cosa è successo e cosa fare: microfono assente o muto, niente di comprensibile, Claude Code non autenticato, senza rete o oltre il limite del piano.
+Jarvis says and writes what happened and what to do: microphone missing or muted, nothing understandable, Claude Code not signed in, no network or over the plan limit.
 
-## Verifiche
+## Verification
 
-- Prove automatiche sulle protezioni: ogni voce delle due liste, più comandi che cercano di aggirarle.
-- Prova a mano dei tre esempi iniziali, da accensione del PC a risposta.
+- Automated tests on the safety rules: every item of both lists, plus commands that try to get around them.
+- Manual test of the three initial examples, from powering on to the answer.
 
-## Fuori da questa versione
+## Out of scope for this version
 
-Attivazione dicendo "Jarvis", voce addestrata sul doppiatore, controllo di mouse e tastiera dentro le app, vista dello schermo, uso da telefono.
+Wake word "Jarvis", a voice trained on the dubbing actor, mouse and keyboard control inside apps, seeing the screen, use from a phone.

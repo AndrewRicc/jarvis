@@ -1,0 +1,82 @@
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: System libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2 libxcb-cursor0 libegl1 libnss3
+      - name: System libraries
+        if: runner.os == 'macOS'
+        run: brew install portaudio
+      - run: pip install -r requirements.txt pyinstaller==6.22.3
+      - run: python -m unittest discover tests
+      - run: pyinstaller --noconfirm packaging/jarvis.spec
+      - name: Version
+        shell: bash
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) v="${GITHUB_REF#refs/tags/v}" ;; *) v=0.0.0 ;; esac
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\Jarvis\Jarvis.exe --self-check -Wait -PassThru
+          if ($p.ExitCode) { throw "self-check failed" }
+          choco install innosetup --no-progress -y
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$env:VERSION" packaging\windows.iss
+      - name: macOS disk image
+        if: runner.os == 'macOS'
+        run: |
+          dist/Jarvis.app/Contents/MacOS/Jarvis --self-check
+          mkdir build/dmg
+          cp -R dist/Jarvis.app build/dmg/
+          ln -s /Applications build/dmg/Applications
+          hdiutil create -volname Jarvis -srcfolder build/dmg -ov -format UDZO "dist/Jarvis-$VERSION-macos-arm64.dmg"
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          dist/Jarvis/Jarvis --self-check
+          sh packaging/linux.sh "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-${{ runner.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.deb
+            dist/*.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes

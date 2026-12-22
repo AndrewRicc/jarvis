@@ -4,10 +4,17 @@ from unittest import mock
 
 import numpy as np
 
+from jarvis import i18n
 from jarvis.audio import BLOCK, capture, input_devices, is_yes, listen, speakable
 
 
 class Audio(unittest.TestCase):
+    def setUp(self):
+        i18n.use("it")
+
+    def tearDown(self):
+        i18n.use("en")
+
     def test_silence_sends_nothing(self):
         blocks = [np.zeros(BLOCK, dtype="float32")] * 100
         self.assertEqual(capture(blocks, threading.Event()), "")
@@ -31,7 +38,8 @@ class Audio(unittest.TestCase):
         devices = [{"name": n, "max_input_channels": c} for n, c in
                    (("Driver primario", 2), ("Webcam", 1), ("Cuffie", 0))]
         apis = [{"name": "MME", "devices": [0]}, {"name": "Windows DirectSound", "devices": [0, 1, 2]}]
-        self.assertEqual(input_devices(devices, apis), {"Webcam": 1})
+        self.assertEqual(input_devices(devices, apis, windows=True), {"Webcam": 1})
+        self.assertEqual(input_devices(devices, apis, windows=False), {"Driver primario": 0, "Webcam": 1})
 
     def test_speakable(self):
         out = speakable("Fatto: `dir C:\\x` e ```py\nprint(1)\n``` in C:\\Users\\a\\b.txt **ecco**")

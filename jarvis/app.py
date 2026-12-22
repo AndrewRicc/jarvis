@@ -1,26 +1,26 @@
-"""Jarvis: finestra, tasto globale, icona e giro di una richiesta."""
+"""Jarvis: window, global hotkey, tray icon and the request cycle."""
 import asyncio
 import ctypes
 import json
 import os
 import random
 import subprocess
+import sys
 import threading
 import time
-from ctypes import wintypes
 from pathlib import Path
 
 import numpy as np
 
-from . import audio
+from . import audio, i18n, system
 from .brain import Brain
+from .system import DATA, MAC, WINDOWS
 
-ROOT = Path(__file__).parent.parent
-SETTINGS = ROOT / "settings.json"
-DEFAULTS = {"stile": "reattore", "colore": "ciano", "tasto": "ctrl+alt+j",
-            "voce": "it_IT-riccardo-x_low.onnx", "microfono": ""}
+SETTINGS = DATA / "settings.json"
+DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
+            "voice": "", "microphone": "", "setup_done": False}
 IDLE = 30
-user32 = ctypes.windll.user32
+KEYCHAIN = ("jarvis", "anthropic_api_key")
 
 
 def load_settings() -> dict:
@@ -30,63 +30,66 @@ def load_settings() -> dict:
         return dict(DEFAULTS)
 
 
-# come chiede il permesso: scritto sopra l'elenco delle azioni, e a voce
-ASK_TEXT = ["Mi autorizza a procedere con questo?", "Ecco cosa avrei in mente. Procedo?",
-            "Prima di toccare qualcosa: le va bene?", "Con il suo permesso, farei così.",
-            "Un controllo da parte sua, signore.", "Attendo il via libera per questo."]
-ASK_VOICE = ["Procedo, signore?", "Mi dà il via libera?", "Dia un'occhiata allo schermo, signore. Va bene?",
-             "Aspetto un suo cenno.", "Posso andare avanti?", "A lei la decisione, signore."]
+def api_key() -> str | None:
+    try:
+        import keyring
+        return keyring.get_password(*KEYCHAIN)
+    except Exception as e:  # no keychain on this system
+        print(f"Keychain unavailable: {e}", file=sys.stderr)
+        return None
+
+
+def claude_connected() -> bool:
+    if api_key() or os.environ.get("ANTHROPIC_API_KEY"):
+        return True
+    try:
+        out = subprocess.run([system.claude_cli(), "auth", "status"], capture_output=True, encoding="utf-8",
+                             timeout=30, creationflags=system.NO_WINDOW)
+        return json.loads(out.stdout).get("loggedIn") is True
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return False
+
+
+def claude_login():
+    """Run the sign-in of the unmodified Claude Code: Jarvis never sees passwords or tokens."""
+    # on Windows its own console shows, so a code can be pasted if the browser asks for it
+    # shortcut: elsewhere it runs without a terminal; if the browser callback fails, use an API key
+    flags = subprocess.CREATE_NEW_CONSOLE if WINDOWS else 0
+    try:
+        subprocess.run([system.claude_cli(), "auth", "login"], timeout=300, creationflags=flags)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"Sign-in failed: {e}", file=sys.stderr)
 
 
 def pick(options: list[str], last: list[str]) -> str:
-    """A caso, mai la stessa due volte di fila."""
+    """Random, never the same one twice in a row."""
     choice = random.choice([o for o in options if o not in last])
     last[:] = [o for o in last if o not in options] + [choice]
     return choice
 
 
-def parse_hotkey(spec: str) -> tuple[int, int]:
-    mods = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
-    *names, key = spec.lower().split("+")
-    code = 0x6F + int(key[1:]) if key[0] == "f" and key[1:].isdigit() else ord(key.upper())
-    return sum(mods[n] for n in names) | 0x4000, code  # 0x4000: niente ripetizione
-
-
 def key_action(state: str) -> str:
-    """Cosa fa il tasto: mai due richieste insieme."""
-    return {"ascolto": "send", "lavoro": "interrupt", "conferma": "ignore"}.get(state, "listen")
-
-
-def selected_file() -> str:
-    """File selezionato nella finestra di Esplora file in primo piano, se c'è."""
-    hwnd = user32.GetForegroundWindow()
-    name = ctypes.create_unicode_buffer(64)
-    user32.GetClassNameW(hwnd, name, 64)
-    if name.value != "CabinetWClass":
-        return ""
-    script = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-              "(New-Object -ComObject Shell.Application).Windows() | "
-              f"?{{$_.HWND -eq {int(hwnd)}}} | %{{$_.Document.SelectedItems()}} | %{{$_.Path}}")
-    try:
-        out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True,
-                             encoding="utf-8", timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
-    except (OSError, subprocess.TimeoutExpired):
-        return ""
-    return "; ".join(out.stdout.split("\n")).strip("; ")
+    """What the hotkey does: never two requests at once."""
+    return {"listening": "send", "working": "interrupt", "confirming": "ignore"}.get(state, "listen")
 
 
 class Window:
-    """Passaggio tra schermo intero e barra, animato con SetWindowPos."""
+    """Switch between full screen and bar, animated with SetWindowPos."""
 
-    def __init__(self):
+    def __init__(self, view):
         self.is_bar = False
+        self.view = view  # function returning the pywebview window
 
     def hwnd(self):
+        user32 = ctypes.windll.user32
+        user32.FindWindowW.restype = ctypes.c_void_p
         return user32.FindWindowW(None, "Jarvis")
 
     def rect(self, bar: bool):
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
         area = wintypes.RECT()
-        user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # area di lavoro
+        user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # work area
         w, h = area.right - area.left, area.bottom - area.top
         if not bar:
             return area.left, area.top, w, h
@@ -95,40 +98,57 @@ class Window:
         return area.left + (w - bw) // 2, area.bottom - bh - int(16 * scale), bw, bh
 
     def place(self, bar: bool, animate=True):
+        if not WINDOWS:
+            return self.place_portable(bar)
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
         hwnd, end = self.hwnd(), self.rect(bar)
         now = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(now))
         start = (now.left, now.top, now.right - now.left, now.bottom - now.top)
         self.is_bar = bar
-        order = -1 if bar else -2  # la barra resta sopra il lavoro
+        order = -1 if bar else -2  # the bar stays on top of your work
         steps = 24 if animate and start != end else 1
         for i in range(1, steps + 1):
             x = i / steps
             x = 4 * x ** 3 if x < .5 else 1 - (-2 * x + 2) ** 3 / 2  # ease-in-out
             pos = [round(a + (b - a) * x) for a, b in zip(start, end)]
-            user32.SetWindowPos(hwnd, wintypes.HWND(order), *pos, 0x10)  # non ruba il focus
+            user32.SetWindowPos(hwnd, wintypes.HWND(order), *pos, 0x10)  # does not steal focus
             time.sleep(0.016)
+
+
+    def place_portable(self, bar: bool):
+        import webview
+        screen, view = webview.screens[0], self.view()
+        self.is_bar = bar
+        width, height = (min(900, screen.width - 40), 170) if bar else (screen.width, screen.height)
+        view.resize(width, height)
+        view.move((screen.width - width) // 2, screen.height - height - 60 if bar else 0)
+        view.on_top = bar
 
 
 class Jarvis:
     def __init__(self):
         self.settings = load_settings()
-        self.state = "pronto"
-        self.win = Window()
-        self.view = None  # finestra pywebview
+        i18n.use(self.settings["language"])
+        self.in_setup = not self.settings["setup_done"]
+        self.services = False
+        self.state = "idle"
+        self.win = Window(lambda: self.view)
+        self.view = None  # pywebview window
         self.loop = asyncio.new_event_loop()
-        self.brain = Brain(self.confirm, self.on_event)
+        self.brain = Brain(self.confirm, self.on_event, api_key)
         self.stop = threading.Event()
         self.answer: bool | None = None
         self.dropped: list[str] = []
         self.active = time.monotonic()
         self.hidden = False
         self.in_settings = False
-        self.turn_id = 0  # un giro superato da uno nuovo non deve più toccare lo stato
+        self.turn_id = 0  # a turn superseded by a newer one must not touch the state
         self.asked: list[str] = []
         self.asking = asyncio.Lock()
 
-    # ---- interfaccia
+    # ---- interface
     def js(self, fn, *args):
         self.view.evaluate_js(f"ui.{fn}({','.join(json.dumps(a) for a in args)})")
 
@@ -137,49 +157,61 @@ class Jarvis:
         self.active = time.monotonic()
         self.js("state", state)
 
+    def voice(self) -> str:
+        return self.settings["voice"] or audio.VOICES[i18n.lang][0]
+
+    def save(self, **values):
+        self.settings.update(values)
+        SETTINGS.write_text(json.dumps(self.settings, indent=2, ensure_ascii=False), "utf-8")
+
     def show(self, bar: bool):
         if self.hidden:
-            self.view.show()
+            self.view.show() if WINDOWS else self.view.restore()
             self.hidden = False
         if bar != self.win.is_bar:
             self.js("bar", bar)
             self.win.place(bar)
 
+    def touch_time(self):
+        self.active = time.monotonic()
+
     def hide(self):
-        self.view.hide()
+        self.view.hide() if WINDOWS else self.view.minimize()  # no tray outside Windows
         self.hidden = True
 
     def speak(self, text):
-        if audio.say(text, self.settings["voce"]):
-            self.set_state("parlo")
+        if audio.say(text, self.voice()):
+            self.set_state("speaking")
             self.follow_speech()
 
     def follow_speech(self):
         self.js("speech", "playing")
-        while self.state == "parlo" and audio.player.busy():
+        while self.state == "speaking" and audio.player.busy():
             time.sleep(0.1)
         self.js("speech", "ended")
-        if self.state == "parlo":
-            self.set_state("pronto")
+        if self.state == "speaking":
+            self.set_state("idle")
 
     def replay(self):
         audio.player.play()
         self.follow_speech()
 
     def toggle_speech(self):
-        """Il pulsante della voce: pausa, ripresa, riascolto."""
-        if self.state == "parlo" and audio.player.paused:
+        """The voice button: pause, resume, replay."""
+        if self.state == "speaking" and audio.player.paused:
             audio.player.resume()
             self.js("speech", "playing")
-        elif self.state == "parlo":
+        elif self.state == "speaking":
             audio.player.pause()
             self.js("speech", "paused")
-        elif self.state == "pronto" and audio.player.data is not None:
-            self.set_state("parlo")
+        elif self.state == "idle" and audio.player.data is not None:
+            self.set_state("speaking")
             threading.Thread(target=self.replay, daemon=True).start()
 
-    # ---- giro di una richiesta
+    # ---- request cycle
     def on_key(self):
+        if self.in_setup:
+            return
         action = key_action(self.state)
         if action == "send":
             self.stop.set()
@@ -187,8 +219,8 @@ class Jarvis:
             asyncio.run_coroutine_threadsafe(self.brain.interrupt(), self.loop)
         elif action == "listen":
             audio.hush()
-            chosen = selected_file()
-            self.state = "ascolto"  # subito, così un secondo tasto non apre un altro giro
+            chosen = system.selected_file()
+            self.state = "listening"  # set right away, so a second keypress cannot start another turn
             threading.Thread(target=self.turn, args=(chosen,), daemon=True).start()
 
     def turn(self, chosen):
@@ -199,77 +231,102 @@ class Jarvis:
             self.show(self.win.is_bar and not self.hidden)
             self.js("heard", "")
             self.js("reply", "")
-            self.set_state("ascolto")
-            text = audio.listen(lambda t: self.js("heard", t), self.stop, self.settings["microfono"])
-            if self.state != "ascolto":
+            self.set_state("listening")
+            text = audio.listen(lambda t: self.js("heard", t), self.stop, self.settings["microphone"])
+            if self.state != "listening":
                 return
             if not text:
-                self.js("reply", "Non ho sentito nulla, signore.")
+                self.js("reply", i18n.t("heard_nothing"))
                 return
             self.js("heard", text)
-            self.js("log", "Richiesta: " + text)
+            self.js("log", i18n.t("request_log", text=text))
             self.js("history", "me", text)
             files = "; ".join(filter(None, [chosen, *self.dropped]))
             self.dropped = []
             if files:
-                text += f"\n[File selezionato: {files}]"
-            self.set_state("lavoro")
+                text += f"\n[Selected file: {files}]"
+            self.set_state("working")
             reply = asyncio.run_coroutine_threadsafe(self.brain.ask(text), self.loop).result()
             self.js("reply", reply)
             self.js("history", "jarvis", reply)
             self.speak(reply)
-        except Exception as e:  # microfono assente, voce mancante...
+        except Exception as e:  # no microphone, missing voice...
             self.show(False)
-            self.js("reply", f"Qualcosa non va, signore: {e}. Controlli il microfono e riprovi.")
+            self.js("reply", i18n.t("error", e=e))
         finally:
-            if mine == self.turn_id and self.state in ("ascolto", "lavoro"):
-                self.set_state("pronto")
+            if mine == self.turn_id and self.state in ("listening", "working"):
+                self.set_state("idle")
 
     def on_event(self, kind, name):
-        if kind == "tool" and name not in ("WebSearch", "mcp__jarvis__piano"):
-            self.js("log", "Uso: " + name.split("__")[-1])
+        if kind == "tool" and name not in ("WebSearch", "mcp__jarvis__plan"):
+            self.js("log", i18n.t("using_log", name=name.split("__")[-1]))
             threading.Thread(target=self.show, args=(True,), daemon=True).start()
 
     async def confirm(self, question: str) -> bool:
-        async with self.asking:  # due azioni insieme: una domanda alla volta
+        async with self.asking:  # two actions at once: one question at a time
             return await asyncio.to_thread(self._confirm, question)
 
     def _confirm(self, question):
         self.answer = None
         self.stop.clear()
         actions = question.split("\n")
-        self.show(len(actions) == 1)  # un elenco vuole lo schermo intero: va letto tutto
-        self.js("ask", pick(ASK_TEXT, self.asked) + "\n\n" + "\n".join("• " + a for a in actions))
-        self.set_state("conferma")  # i pulsanti valgono anche mentre Jarvis parla
-        time.sleep(audio.say(pick(ASK_VOICE, self.asked), self.settings["voce"]) + 0.2)
+        self.show(len(actions) == 1)  # a list needs full screen: it must all be readable
+        self.js("ask", pick(i18n.t("ask_text"), self.asked) + "\n\n" + "\n".join("• " + a for a in actions))
+        self.set_state("confirming")  # buttons work even while Jarvis is talking
+        time.sleep(audio.say(pick(i18n.t("ask_voice"), self.asked), self.voice()) + 0.2)
         limit = threading.Timer(30, self.stop.set)
         limit.start()
         try:
             while self.answer is None and not self.stop.is_set():
-                heard = audio.listen(lambda t: self.js("heard", t), self.stop, self.settings["microfono"])
+                heard = audio.listen(lambda t: self.js("heard", t), self.stop, self.settings["microphone"])
                 if heard and self.answer is None:
                     self.answer = audio.is_yes(heard)
         finally:
             limit.cancel()
             self.js("answered")
-            self.set_state("lavoro")
+            self.set_state("working")
         return self.answer is True
 
-    # ---- avvio
+    # ---- startup
     def start(self):
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
         self.win.place(False, animate=False)
-        dwm = ctypes.c_int(2)  # angoli arrotondati
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(self.win.hwnd(), 33, ctypes.byref(dwm), 4)
-        self.js("look", self.settings["stile"], self.settings["colore"])
+        if WINDOWS:
+            corners = ctypes.c_int(2)  # rounded corners
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(self.win.hwnd(), 33, ctypes.byref(corners), 4)
+        self.refresh()
         from webview.dom import DOMEventHandler
         body = self.view.dom.document.events
         body.dragover += DOMEventHandler(lambda e: None, prevent_default=True)
         body.drop += DOMEventHandler(self.on_drop, prevent_default=True)
+        if self.in_setup:
+            self.run_setup()
+        else:
+            self.start_services()
+            self.greet()
+
+    def refresh(self):
+        """Send texts and look to the page."""
+        self.js("strings", i18n.strings | {"hotkey": self.settings["hotkey"]}, i18n.lang)
+        self.js("look", self.settings["style"], self.settings["color"])
+
+    def run_setup(self):
+        self.in_setup = True
+        self.js("setup", {code: i18n.load(code)["language_name"] for code in i18n.LANGUAGES})
+
+    def start_services(self):
+        if self.services:
+            return
+        self.services = True
         warm_up = lambda: audio.transcribe(np.zeros(audio.HZ, dtype="float32"))
-        for target in (warm_up, self.hotkey, self.tray, self.monitor):
+        targets = [warm_up, self.hotkey, self.monitor]
+        if WINDOWS:
+            targets.append(self.tray)
+        for target in targets:
             threading.Thread(target=target, daemon=True).start()
-        greeting = "Buonasera, signore. Sono operativo." if time.localtime().tm_hour >= 17 else "Buongiorno, signore. Sono operativo."
+
+    def greet(self):
+        greeting = i18n.t("hello_evening" if time.localtime().tm_hour >= 17 else "hello_day")
         self.js("reply", greeting)
         self.js("history", "jarvis", greeting)
         self.speak(greeting)
@@ -278,17 +335,11 @@ class Jarvis:
         for f in event["dataTransfer"]["files"]:
             if f.get("pywebviewFullPath"):
                 self.dropped.append(f["pywebviewFullPath"])
-        self.js("heard", "Pronto ad analizzare: " + ", ".join(Path(p).name for p in self.dropped))
+        self.js("heard", i18n.t("ready_analyze", names=", ".join(Path(p).name for p in self.dropped)))
 
     def hotkey(self):
-        mods, code = parse_hotkey(self.settings["tasto"])
-        if not user32.RegisterHotKey(None, 1, mods, code):
-            self.js("reply", f"Il tasto {self.settings['tasto']} è già usato da un altro programma. Lo cambi in settings.json.")
-            return
-        msg = wintypes.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            if msg.message == 0x312:
-                self.on_key()
+        key = self.settings["hotkey"]
+        system.run_hotkey(key, self.on_key, lambda: self.js("reply", i18n.t("hotkey_taken", key=key)))
 
     def tray(self):
         import pystray
@@ -298,44 +349,45 @@ class Jarvis:
         draw.ellipse((4, 4, 60, 60), outline=(79, 216, 255), width=6)
         draw.ellipse((22, 22, 42, 42), fill=(79, 216, 255))
         pystray.Icon("jarvis", icon, "Jarvis", pystray.Menu(
-            pystray.MenuItem("Apri", lambda: self.show(False), default=True),
-            pystray.MenuItem("Esci", lambda i: (i.stop(), self.view.destroy())),
+            pystray.MenuItem(lambda i: i18n.t("menu_open"), lambda: self.show(False), default=True),
+            pystray.MenuItem(lambda i: i18n.t("menu_quit"), lambda i: (i.stop(), self.view.destroy())),
         )).run()
 
     def monitor(self):
         import psutil
         while True:
             time.sleep(1)
-            if not self.hidden and self.settings["stile"] == "plancia":
+            if not self.hidden and self.settings["style"] == "console":
                 self.js("system", round(psutil.cpu_percent()), round(psutil.virtual_memory().percent),
-                        round(psutil.disk_usage("C:\\").percent))
-            if not self.hidden and not self.in_settings and self.state == "pronto" and time.monotonic() - self.active > IDLE:
+                        round(psutil.disk_usage(Path.home().anchor).percent))
+            busy = self.in_settings or self.in_setup
+            if not self.hidden and not busy and self.state == "idle" and time.monotonic() - self.active > IDLE:
                 self.hide()
 
 
 class Api:
-    """Ciò che la pagina può chiamare. L'attributo con _ non è esposto."""
+    """What the page can call. The _ attribute is not exposed."""
 
     def __init__(self, jarvis):
         self._j = jarvis
 
     def answer(self, yes):
-        if self._j.state == "conferma":
+        if self._j.state == "confirming":
             self._j.answer = yes is True
             self._j.stop.set()
 
     def escape(self):
         j = self._j
-        if j.state == "conferma":
+        if j.state == "confirming":
             self.answer(False)
-        elif j.state == "ascolto":
-            j.state = "pronto"
+        elif j.state == "listening":
+            j.state = "idle"
             j.stop.set()
-        elif j.state == "lavoro":  # lo stato resta: finché Claude non si ferma non parte altro
+        elif j.state == "working":  # keep the state: nothing else starts until Claude stops
             asyncio.run_coroutine_threadsafe(j.brain.interrupt(), j.loop)
-        else:
+        elif not j.in_setup:
             audio.hush()
-            j.state = "pronto"
+            j.state = "idle"
             j.hide()
 
     def touch(self):
@@ -344,13 +396,13 @@ class Api:
     def reset(self):
         asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
         self._j.js("clear")
-        self._j.js("reply", "Nuova conversazione, signore.")
+        self._j.js("reply", "")
 
     def speech(self):
         self._j.toggle_speech()
 
     def mic(self):
-        self._j.on_key()  # il pulsante fa ciò che fa il tasto
+        self._j.on_key()  # the button does what the hotkey does
 
     def panel(self, is_open):
         self._j.in_settings = is_open is True
@@ -358,33 +410,102 @@ class Api:
 
     def mics(self):
         names = list(audio.microphones())
-        chosen = self._j.settings["microfono"]
+        chosen = self._j.settings["microphone"]
         return {"names": names, "chosen": chosen if chosen in names else ""}
 
     def set_mic(self, name):
-        self._save(microfono=str(name))
+        self._j.save(microphone=str(name))
 
-    def save(self, stile, colore):
-        self._save(stile=str(stile), colore=str(colore))
+    def save(self, style, color):
+        self._j.save(style=str(style), color=str(color))
 
-    def _save(self, **values):
-        self._j.settings.update(values)
-        SETTINGS.write_text(json.dumps(self._j.settings, indent=2), "utf-8")
+    def languages(self):
+        return {code: i18n.load(code)["language_name"] for code in i18n.LANGUAGES}
+
+    def set_language(self, code):
+        j = self._j
+        audio.hush()
+        i18n.use(str(code))
+        j.save(language=i18n.lang, voice="")
+        j.refresh()
+        asyncio.run_coroutine_threadsafe(j.brain.reset(), j.loop)  # new prompt in the new language
+
+    def voices(self):
+        return {"online": audio.online_voices(i18n.lang), "local": audio.VOICES[i18n.lang][1],
+                "chosen": self._j.voice()}
+
+    def set_voice(self, name):
+        self._j.save(voice=str(name))
+        self._say(i18n.t("hello_day"))
+
+    def say(self, key):
+        """Speak one of the setup lines."""
+        if key.startswith("w_"):
+            self._say(i18n.t(key, key=self._j.settings["hotkey"]) if key == "w_done" else i18n.t(key))
+
+    def _say(self, text):
+        threading.Thread(target=self._j.speak, args=(text,), daemon=True).start()
+
+    def claude_status(self):
+        return claude_connected()
+
+    def claude_login(self):
+        try:
+            import keyring
+            keyring.delete_password(*KEYCHAIN)  # a stored key would take precedence over the sign-in
+        except Exception:
+            pass
+        claude_login()
+        asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
+        return claude_connected()
+
+    def set_api_key(self, key):
+        key = str(key).strip()
+        if not key.startswith("sk-ant-"):
+            return False
+        try:
+            import keyring
+            keyring.set_password(*KEYCHAIN, key)
+        except Exception as e:
+            print(f"Keychain unavailable: {e}", file=sys.stderr)
+            return False
+        asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
+        return True
+
+    def prepare(self):
+        """Download what the first request needs. Returns an error message, or an empty string."""
+        try:
+            audio.ensure_model()
+            return ""
+        except Exception as e:
+            return str(e)[:200]
+
+    def run_setup(self):
+        self._j.run_setup()
+
+    def finish_setup(self):
+        j = self._j
+        j.save(setup_done=True)
+        j.in_setup = False
+        j.touch_time()
+        j.start_services()
+        j.greet()
 
 
 def main():
-    # una sola istanza
-    ctypes.windll.kernel32.CreateMutexW(None, False, "JarvisAI")
-    if ctypes.windll.kernel32.GetLastError() == 183:
+    if sys.stderr is None:  # windowed build: keep a log, some libraries need a stream
+        sys.stdout = sys.stderr = open(DATA / "jarvis.log", "w", encoding="utf-8", buffering=1)
+    if not system.single_instance():
         return
-    user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-    os.chdir(ROOT)
+    if WINDOWS:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    os.chdir(Path.home())
     import webview
     jarvis = Jarvis()
     jarvis.view = webview.create_window(
         "Jarvis", str(Path(__file__).parent / "ui" / "index.html"), js_api=Api(jarvis),
         frameless=True, easy_drag=False, min_size=(200, 100), background_color="#050a10")
-    webview.start(jarvis.start)
+    webview.start(jarvis.start, gui="qt" if not (WINDOWS or MAC) else None)
 
 
 if __name__ == "__main__":

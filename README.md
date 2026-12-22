@@ -1,34 +1,62 @@
 # Jarvis
 
-Assistente vocale per Windows collegato a Claude Code.
+A voice assistant for Windows, connected to Claude Code. Press a key, talk, and it acts on your PC, asking before anything risky.
 
-## Prima volta
+Speaks and shows its interface in English, Italian, Spanish, French, German and Brazilian Portuguese.
 
-Claude Code deve aver fatto l'accesso dal terminale: esegui `claude`, poi `/login`.
+## Install
 
-```powershell
-cd D:\Progetti\Jarvis
-.venv\Scripts\python.exe -m jarvis.app
-```
+Download the package for your system from the [releases page](https://github.com/AndrewRicc/jarvis/releases):
 
-Avvio automatico: `.\installa-avvio.ps1` (`-Rimuovi` per toglierlo).
+| System | File | Notes |
+|---|---|---|
+| Windows 10/11 | `…-windows-setup.exe` | Unsigned: SmartScreen asks you to choose "More info" > "Run anyway" |
+| macOS (Apple silicon) | `…-macos-arm64.dmg` | Unsigned: right-click > Open. Grant Microphone and Accessibility access |
+| Debian/Ubuntu | `…-linux-amd64.deb` | A `.tar.gz` is also provided. The global hotkey needs X11 |
 
-## Uso
+On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads the speech model (about 500 MB).
 
-- `Ctrl+Alt+J`: parla. Si invia dopo 1,5 s di silenzio o ripremendo il tasto. Mentre lavora, il tasto lo interrompe.
-- `Esc` (con Jarvis in primo piano): annulla o nasconde.
-- Trascina un file sul nucleo per parlarne.
-- Il pulsante "Parla" fa lo stesso del tasto; accanto, "Pausa" / "Riprendi" / "Riascolta" comanda la voce.
-- Rotellina verso l'alto (o `PagSu`): cronologia. Si chiude tornando in fondo, con "Torna all'ultimo" o con `Esc`.
-- Impostazioni (aspetto, microfono, conversazione) nella finestra a schermo intero. Tasto e voce si cambiano in `settings.json`.
-- Voce: `it-IT-DiegoNeural` è in rete (le risposte lette vengono inviate a Microsoft; senza internet si ripiega su Piper). Un nome che finisce in `.onnx` usa solo la voce locale.
+You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
-## Protezioni
+## Run from source
 
-In `jarvis/guard.py`: ciò che non è nell'elenco delle azioni libere chiede conferma.
-
-## Prove
+Python 3.10. On Linux install `libportaudio2`; on macOS, `brew install portaudio`.
 
 ```powershell
-.venv\Scripts\python.exe -m unittest discover tests
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m jarvis.app
 ```
+
+On macOS and Linux use `.venv/bin/` instead of `.venv\Scripts\`. On Windows an NVIDIA GPU with `nvidia-cublas-cu12` and `nvidia-cudnn-cu12` installed makes transcription much faster.
+
+Start at boot from source (Windows): `.\install-startup.ps1` (`-Remove` to undo).
+
+## Usage
+
+- `Ctrl+Alt+J`: talk. The request is sent after 1.5 s of silence or when you press the key again. While it is working, the key interrupts it.
+- `Esc` (with Jarvis in the foreground): cancel or hide.
+- Drag a file onto the core to talk about it.
+- The "Talk" button does the same as the hotkey; next to it, pause, resume and replay control the voice.
+- Scroll up (or `PgUp`): history. Close it by scrolling back to the bottom, with the button, or with `Esc`.
+- Settings (appearance, voice and language, microphone, setup) are in the full-screen window. On macOS and Linux, hiding minimizes the window; selecting a file in the file manager works on Windows and macOS only.
+
+## Configuration
+
+`settings.json` is in the repo folder when run from source, otherwise in `%APPDATA%\Jarvis`, `~/Library/Application Support/Jarvis` or `~/.config/Jarvis`. Everything except the hotkey (`ctrl+alt+j`, `f9`, …) can be changed from the app.
+
+Online voices send the spoken replies to Microsoft; offline, or with "Local voice", speech is made on your computer.
+
+## Safety
+
+`jarvis/guard.py` lists the actions that run freely. Everything else asks for confirmation.
+
+## Tests
+
+```powershell
+.venv\Scripts\python -m unittest discover tests
+```
+
+## Building the installers
+
+Push a `v1.2.3` tag: [the workflow](.github/workflows/release.yml) tests, builds the three packages and publishes a release. Locally: `pyinstaller packaging/jarvis.spec`, then `packaging/windows.iss` or `packaging/linux.sh`.

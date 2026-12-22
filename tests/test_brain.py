@@ -1,4 +1,5 @@
 import asyncio
+import sys
 import unittest
 
 from jarvis.brain import Plan, friendly, make_hook
@@ -36,11 +37,11 @@ class Hook(unittest.TestCase):
             return False
 
         plan = Plan(confirm)
-        actions = [{"strumento": "Write", "argomento": r"C:\x\a.txt"}, {"strumento": "Bash", "argomento": "mkdir y"}]
+        actions = [{"tool": "Write", "argument": r"C:\x\a.txt"}, {"tool": "Bash", "argument": "mkdir y"}]
         self.assertTrue(asyncio.run(plan.propose(actions)))
         self.assertEqual(len(asked), 1)
         self.assertIn("mkdir y", asked[0])
-        self.assertTrue(plan.allows("Write", {"file_path": r"C:\x\A.TXT"}))
+        self.assertTrue(plan.allows("Write", {"file_path": r"C:\x\A.TXT" if sys.platform == "win32" else r"C:\x\a.txt"}))
         self.assertFalse(plan.allows("Write", {"file_path": r"C:\x\b.txt"}))
         self.assertFalse(plan.allows("Bash", {"command": "mkdir y && del z"}))
         self.assertTrue(plan.allows("Bash", {"command": "mkdir y"}))
@@ -50,8 +51,8 @@ class Hook(unittest.TestCase):
         self.assertFalse(denied.allows("Bash", {"command": "mkdir y"}))
 
     def test_friendly(self):
-        self.assertIn("autenticato", friendly("Not logged in · Please run /login"))
-        self.assertIn("limite", friendly("usage limit reached"))
+        self.assertIn("not connected", friendly("Not logged in · Please run /login"))
+        self.assertIn("limit", friendly("usage limit reached"))
 
 
 if __name__ == "__main__":
