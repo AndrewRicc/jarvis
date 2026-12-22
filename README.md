@@ -11,7 +11,6 @@ Download the package for your system from the [releases page](https://github.com
 | System | File | Notes |
 |---|---|---|
 | Windows 10/11 | `…-windows-setup.exe` | Unsigned: SmartScreen asks you to choose "More info" > "Run anyway" |
-| macOS (Apple silicon) | `…-macos-arm64.dmg` | Unsigned: right-click > Open. Grant Microphone and Accessibility access |
 | Debian/Ubuntu | `…-linux-amd64.deb` | A `.tar.gz` is also provided. The global hotkey needs X11 |
 
 On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads the speech model (about 500 MB).
@@ -59,4 +58,4 @@ Online voices send the spoken replies to Microsoft; offline, or with "Local voic
 
 ## Building the installers
 
-Push a `v1.2.3` tag: [the workflow](.github/workflows/release.yml) tests, builds the three packages and publishes a release. Locally: `pyinstaller packaging/jarvis.spec`, then `packaging/windows.iss` or `packaging/linux.sh`.
+Push a `v1.2.3` tag: [the workflow](.github/workflows/release.yml) tests, builds the Windows and Linux packages and publishes a release. Locally: `pyinstaller packaging/jarvis.spec`, then `packaging/windows.iss` or `packaging/linux.sh`.
