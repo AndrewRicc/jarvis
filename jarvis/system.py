@@ -8,6 +8,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -70,24 +71,48 @@ def pick_wheel(files: list[dict], system: str, machine: str) -> dict:
     return next(f for f in files if f["filename"].endswith(".whl") and osname in f["filename"] and arch in f["filename"])
 
 
-def download_cli():
-    """Private copy of the unmodified Claude Code, taken from Anthropic's SDK package on PyPI."""
+def open_url(url: str):
     import certifi
-    import claude_agent_sdk
     context = ssl.create_default_context(cafile=certifi.where())  # packaged Linux and macOS have no usable store
-    open_url = lambda url: urllib.request.urlopen(url, timeout=60, context=context)
-    with open_url(f"https://pypi.org/pypi/claude-agent-sdk/{claude_agent_sdk.__version__}/json") as response:
-        wheel = pick_wheel(json.load(response)["urls"], sys.platform, platform.machine())
-    PRIVATE_CLI.parent.mkdir(parents=True, exist_ok=True)
-    archive, part = PRIVATE_CLI.parent / "download.whl", PRIVATE_CLI.parent / "download.part"
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Jarvis"}), timeout=60, context=context)
+
+
+def get_json(url: str):
+    with open_url(url) as response:
+        return json.load(response)
+
+
+def fetch(url: str, dest: Path, progress=lambda done, total: None, sha256: str = "", total: int = 0):
+    """Download a file, reporting progress; it appears at dest only if complete and matching its checksum."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    digest, done, last = hashlib.sha256(), 0, 0.0
     try:
-        digest = hashlib.sha256()
-        with open_url(wheel["url"]) as response, open(archive, "wb") as f:
-            while chunk := response.read(1 << 20):
+        with open_url(url) as response, open(part, "wb") as f:
+            total = total or int(response.headers.get("Content-Length") or 0)
+            while chunk := response.read(1 << 18):
                 digest.update(chunk)
                 f.write(chunk)
-        if digest.hexdigest() != wheel["digests"]["sha256"]:
-            raise OSError("The downloaded Claude Code is corrupted")
+                done += len(chunk)
+                if time.monotonic() - last > 0.2:
+                    progress(done, total)
+                    last = time.monotonic()
+        if sha256 and digest.hexdigest() != sha256:
+            raise OSError(f"The downloaded {dest.name} is corrupted")
+        progress(done, total or done)
+        part.replace(dest)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def download_cli(progress=lambda done, total: None):
+    """Private copy of the unmodified Claude Code, taken from Anthropic's SDK package on PyPI."""
+    import claude_agent_sdk
+    index = f"https://pypi.org/pypi/claude-agent-sdk/{claude_agent_sdk.__version__}/json"
+    wheel = pick_wheel(get_json(index)["urls"], sys.platform, platform.machine())
+    archive, part = PRIVATE_CLI.parent / "download.whl", PRIVATE_CLI.parent / "download.part"
+    try:
+        fetch(wheel["url"], archive, progress, wheel["digests"]["sha256"], wheel.get("size", 0))
         with zipfile.ZipFile(archive) as z, z.open(f"claude_agent_sdk/_bundled/{CLI_NAME}") as src, open(part, "wb") as out:
             shutil.copyfileobj(src, out)
         part.chmod(0o755)

@@ -19,14 +19,14 @@ button:active{transform:scale(.97)}
 ::-webkit-scrollbar-thumb:active{background-color:rgba(var(--c),.8);border-width:3px}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
 body>*{position:fixed;transition:opacity .25s ease-out,visibility .25s}
-#orb{left:32vw;top:7vh;width:36vw;height:58vh}
+#orb{left:32vw;top:4vh;width:36vw;height:40vh}
 #st{left:24px;top:18px;font-size:14px;color:rgba(var(--c),.75)}
-#t{left:8vw;right:8vw;top:67vh;text-align:center;font-size:clamp(18px,2.2vw,30px);font-weight:300;user-select:text}
-#r{left:20vw;right:20vw;top:74vh;bottom:calc(9vh + 60px);overflow:auto;text-align:center;color:rgb(var(--c));white-space:pre-wrap;user-select:text}
+#t{left:8vw;right:8vw;top:46vh;text-align:center;font-size:clamp(18px,2.2vw,30px);font-weight:300;user-select:text}
+#r{left:12vw;right:12vw;top:54vh;bottom:calc(9vh + 60px);overflow:auto;text-align:center;color:rgb(var(--c));white-space:pre-wrap;user-select:text}
 #ask{left:0;right:0;bottom:3vh;display:none;justify-content:center;gap:10px}
 .asking #ask{display:flex}
-.asking:not(.bar) #t{top:58vh}
-.asking:not(.bar) #r{left:12vw;right:12vw;top:64vh;bottom:auto;max-height:24vh;text-align:left}
+.asking:not(.bar) #t{top:46vh}
+.asking:not(.bar) #r{top:54vh;bottom:calc(3vh + 56px);text-align:left}
 #yes{background:rgb(var(--c));color:#04131b}
 #drag{left:0;right:0;top:0;height:40px;cursor:move}
 .bar #drag{height:32px}
@@ -83,6 +83,13 @@ body:not(.history) #history,body:not(.history) #latest{opacity:0;visibility:hidd
 #choices input{width:340px;padding:11px 12px;border-radius:8px;border:1px solid rgba(var(--c),.4);background:#0d151e;color:#e8f4fa;font:inherit}
 #choices p{width:100%;text-align:center;color:#9fc2d4}
 #nav{display:flex;gap:10px;margin-top:auto}
+.bars{width:min(460px,100%);display:flex;flex-direction:column;gap:6px;text-align:center;color:#9fc2d4}
+.bars progress,#upbar{width:100%;height:8px;accent-color:rgb(var(--c))}
+#upd{left:50%;top:12px;transform:translateX(-50%);border:1px solid rgba(var(--c),.6)}
+#upd:active{transform:translateX(-50%) scale(.97)}
+#upd[hidden]{display:none}
+.bar #upd,.setup #upd,.settings #upd{display:none}
+.page input{width:100%;max-width:420px;padding:11px 12px;border-radius:8px;border:1px solid rgba(var(--c),.4);background:#0d151e;color:#e8f4fa;font:inherit}
 
 .bar #orb{left:12px;top:12px;width:110px;height:calc(100vh - 24px)}
 .bar #st{left:136px;top:10px}
@@ -115,6 +122,7 @@ body:not(.history) #latest{translate:0 10px}
 <div id="ask"><button id="yes" data-i18n="yes_button"></button><button id="no" data-i18n="cancel"></button></div>
 <button id="gear"></button>
 <button id="close">&times;</button>
+<button id="upd" hidden></button>
 <div id="controls">
 <button id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="miclabel"></span></button>
 <button id="speech" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="speechicon"/></svg><span id="speechlabel"></span></button>
@@ -128,6 +136,7 @@ body:not(.history) #latest{translate:0 10px}
 <button role="tab" data-page="voice" aria-selected="false" data-i18n="voice"></button>
 <button role="tab" data-page="microphone" aria-selected="false" data-i18n="microphone"></button>
 <button role="tab" data-page="model" aria-selected="false" data-i18n="model"></button>
+<button role="tab" data-page="updates" aria-selected="false" data-i18n="updates"></button>
 <button role="tab" data-page="conversation" aria-selected="false" data-i18n="conversation"></button>
 </nav>
 <section class="page" id="appearance"><h2 data-i18n="appearance"></h2>
@@ -139,7 +148,9 @@ body:not(.history) #latest{translate:0 10px}
 <label><span data-i18n="autohide"></span><select id="autohide"><option value="0" data-i18n="never"></option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option><option value="900">15 min</option></select></label>
 </section>
 <section class="page" id="model" hidden><h2 data-i18n="model"></h2>
-<label><span data-i18n="model"></span><select id="modelname"><option value="" data-i18n="model_default"></option><option value="fable">Fable</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+<label><span data-i18n="model"></span><select id="modelname"></select></label>
+<label><span data-i18n="model_custom"></span><input id="modelid" placeholder="claude-sonnet-5-6" autocomplete="off" spellcheck="false"></label>
+<p id="modelerror" role="alert"></p>
 <p data-i18n="model_note"></p>
 </section>
 <section class="page" id="voice" hidden><h2 data-i18n="voice"></h2>
@@ -150,6 +161,14 @@ body:not(.history) #latest{translate:0 10px}
 <section class="page" id="microphone" hidden><h2 data-i18n="microphone"></h2>
 <label><span data-i18n="listen_from"></span><select id="device"></select></label>
 <p data-i18n="mic_note"></p>
+</section>
+<section class="page" id="updates" hidden><h2 data-i18n="updates"></h2>
+<p id="version"></p>
+<label><span data-i18n="up_mode"></span><select id="upmode"><option value="auto" data-i18n="up_auto"></option><option value="manual" data-i18n="up_manual"></option></select></label>
+<p id="upstatus" role="status"></p>
+<progress id="upbar" max="1" value="0" hidden></progress>
+<button id="upaction" hidden></button>
+<button id="upcheck" data-i18n="up_check"></button>
 </section>
 <section class="page" id="conversation" hidden><h2 data-i18n="conversation"></h2>
 <p data-i18n="memory_note"></p>
@@ -199,6 +218,39 @@ function moveOrb(change, opening) {
   }), { duration: opening ? 500 : 400, easing: 'cubic-bezier(.65,0,.35,1)' });
 }
 
+let chosenModel = '', installs = false, appVersion = '', lastUpdate = null;
+const mb = n => Math.round(n / 1048576);
+function showUpdate() {
+  const u = lastUpdate; if (!u) return;
+  const ready = u.state === 'ready', found = u.state === 'available';
+  const status = { current: T_.up_current, checking: T_.up_checking, available: T_.up_available, downloading: T_.up_downloading, ready: T_.up_ready, error: T_.up_error }[u.state] || '';
+  $('version').textContent = `Jarvis ${appVersion}`;
+  $('upstatus').textContent = status.replace('{v}', u.version) + (u.state === 'downloading' && u.total ? ` ${mb(u.done)} / ${mb(u.total)} MB` : '');
+  $('upbar').hidden = u.state !== 'downloading'; $('upbar').max = u.total || 1; $('upbar').value = u.done;
+  const label = ready ? T_.up_apply : installs ? T_.up_download : T_.up_page;
+  const action = () => ready ? api().apply_update() : api().download_update();
+  $('upaction').hidden = !(ready || found); $('upaction').textContent = label; $('upaction').onclick = action;
+  // the same button, outside the settings
+  $('upd').hidden = !(ready || found || u.state === 'downloading');
+  $('upd').textContent = u.state === 'downloading' ? `${T_.up_downloading.replace('{v}', u.version)} ${u.total ? Math.floor(u.done / u.total * 100) : 0}%` : `${label} (${u.version})`;
+  $('upd').onclick = u.state === 'downloading' ? null : action;
+}
+async function fillModels() {
+  const select = $('modelname'), first = () => new Option(T_.model_default, '');
+  select.replaceChildren(first(), new Option(T_.model_loading, '…')); select.value = '…';
+  const { models, chosen } = await api().models();
+  select.replaceChildren(first(), ...models.map(([value, label]) => new Option(label, value)));
+  if (chosen && !models.some(m => m[0] === chosen)) select.append(new Option(chosen, chosen));
+  select.value = chosen; chosenModel = chosen;
+}
+async function pickModel(name) {
+  $('modelerror').textContent = T_.model_loading;
+  const error = await api().set_model(name);
+  $('modelerror').textContent = error;
+  if (!error) { $('modelid').value = ''; chosenModel = name === 'default' ? '' : name; }
+  await fillModels();
+}
+
 const ui = {
   strings(t, code) {
     T_ = t; language = code; document.documentElement.lang = code;
@@ -206,10 +258,21 @@ const ui = {
     $('gear').textContent = t[shown() === 'settings' ? 'close' : 'settings'];
     $('st').textContent = t[LABELS[state]]; $('miclabel').textContent = t[MIC[state] || 'talk'];
     $('speechlabel').textContent = t[SPEECH[speechMode][0]];
+    showUpdate();
     $('close').setAttribute('aria-label', t.close); $('history').setAttribute('aria-label', t.history); $('menu').setAttribute('aria-label', t.settings);
   },
   window(close, after) { $('closing').value = close; $('autohide').value = after; },
-  model(name) { $('modelname').value = name; },
+  model(name) { chosenModel = name; },
+  updatePrefs(mode, version, apply) { $('upmode').value = mode; installs = apply; appVersion = version; },
+  update(u) { lastUpdate = u; showUpdate(); },
+  progress(label, done, total) {
+    const box = document.querySelector('#choices > .bars'); if (!box) return;
+    let row = [...box.children].find(r => r.dataset.name === label);
+    if (!row) { row = document.createElement('div'); row.className = 'bars'; row.dataset.name = label; row.append(document.createElement('span'), document.createElement('progress')); box.append(row); }
+    const [text, bar] = row.children;
+    if (total) { bar.max = total; bar.value = done; text.textContent = `${label} — ${mb(done)} / ${mb(total)} MB (${Math.floor(done / total * 100)}%)`; }
+    else { bar.removeAttribute('value'); text.textContent = label; }
+  },
   setup(list) { languages = list; view(''); $('lang').replaceChildren(...Object.entries(list).map(([c, n]) => new Option(n, c))); document.body.classList.add('setup'); step(0); },
   state(s) { state = s; $('st').textContent = T_[LABELS[s]] || ''; $('miclabel').textContent = T_[MIC[s] || 'talk'] || ''; if (['listening', 'working', 'confirming'].includes(s)) view(''); if (s === 'listening' || s === 'working') $('speech').hidden = true; },
   speech(mode) { if (state === 'listening' || state === 'working') return; speechMode = mode; const [key, icon] = SPEECH[mode], label = T_[key]; $('speech').hidden = false; if ($('speechlabel').textContent !== label) for (const el of [$('speechicon').parentNode, $('speechlabel')]) el.animate([{ opacity: 0, filter: 'blur(3px)', transform: calm ? 'none' : 'scale(.8)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 180, easing: OUT }); $('speechlabel').textContent = label; $('speechicon').setAttribute('d', icon); },
@@ -243,7 +306,8 @@ async function view(name, move = true) {
   if (!api()) return;
   api().panel(name !== '');
   if (name !== 'settings') return;
-  await Promise.all([fillLanguages(), fillVoices(), fillMics()]);
+  showUpdate();
+  await Promise.all([fillLanguages(), fillVoices(), fillMics(), fillModels()]);
 }
 const option = ([value, label]) => new Option(label, value);
 async function voiceList() {
@@ -265,6 +329,7 @@ async function fillLanguages() {
 // ---- first-run setup: Jarvis asks by voice, the answers are clicks
 const STEPS = ['language', 'style', 'color', 'voice', 'mic', 'claude', 'model'];
 let at = 0;
+function bars() { const box = document.createElement('div'); box.className = 'bars'; return box; }
 function button(label, click, cls) { const b = document.createElement('button'); b.textContent = label; b.onclick = click; if (cls) b.className = cls; return b; }
 function choices(items, chosen, pick) {
   $('choices').replaceChildren(...items.map(([value, label]) => {
@@ -309,6 +374,7 @@ async function claudeStep(i, here) {
   const note = document.createElement('p'); note.textContent = info.system;
   const use = async choice => {
     note.textContent = T_.downloading; nav(null);
+    $('choices').append(bars());
     const error = await api().set_claude(choice);
     if (!here()) return;
     if (error) { note.textContent = error; return nav(() => step(i + 1), T_.skip); }
@@ -326,7 +392,7 @@ async function accountStep(i, here) {
   show(await api().claude_status());
 }
 async function modelStep(here) {
-  const status = document.createElement('p'); status.textContent = T_.downloading; $('choices').replaceChildren(status); nav(null);
+  const status = document.createElement('p'); status.textContent = T_.downloading; $('choices').replaceChildren(status, bars()); nav(null);
   api().say('w_model');
   const error = await api().prepare();
   if (!here()) return;
@@ -359,7 +425,10 @@ $('rerun').onclick = () => api().run_setup();
 $('close').onclick = () => api().close();
 $('closing').onchange = () => api().set_close($('closing').value);
 $('autohide').onchange = () => api().set_autohide($('autohide').value);
-$('modelname').onchange = () => api().set_model($('modelname').value);
+$('modelname').onchange = () => pickModel($('modelname').value);
+$('modelid').onchange = () => $('modelid').value.trim() && pickModel($('modelid').value.trim());
+$('upmode').onchange = () => api().set_updates($('upmode').value);
+$('upcheck').onclick = () => api().check_update();
 $('lang').onchange = async () => { await api().set_language($('lang').value); fillVoices(); fillMics(); };
 $('voicename').onchange = () => api().set_voice($('voicename').value);
 $('style').onchange = $('color').onchange = () => { ui.look($('style').value, $('color').value); api().save($('style').value, $('color').value); };

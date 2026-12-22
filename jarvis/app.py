@@ -12,16 +12,16 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, i18n, system
-from .brain import Brain
+from . import audio, i18n, system, update
+from .brain import MODEL_NAME, Brain
 from .system import DATA, FROZEN, MAC, WINDOWS
 
 SETTINGS = DATA / "settings.json"
 DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
             "voice": "", "microphone": "", "setup_done": False,
             "claude": "", "close": "tray",
-            "autohide": 0, "model": ""}  # autohide: idle seconds, 0 = never
-MODELS = ("fable", "opus", "sonnet", "haiku")  # Claude Code aliases for the latest of each
+            "autohide": 0, "model": "", "updates": "auto"}  # autohide: idle seconds, 0 = never
+UPDATE_EVERY = 6 * 3600
 KEYCHAIN = ("jarvis", "anthropic_api_key")
 
 
@@ -147,6 +147,10 @@ class Jarvis:
         self.loop = asyncio.new_event_loop()
         self.brain = Brain(self.confirm, self.on_event, api_key, self.cli, lambda: self.settings["model"])
         self.icon = None
+        self.update = {"state": "current", "version": "", "done": 0, "total": 0}
+        self.release = None  # the newer release found
+        self.installer = None  # downloaded and verified
+        self.updating = threading.Lock()
         self.quitting = False
         self.stop = threading.Event()
         self.answer: bool | None = None
@@ -348,6 +352,8 @@ class Jarvis:
         self.js("look", self.settings["style"], self.settings["color"])
         self.js("window", self.settings["close"], self.settings["autohide"])
         self.js("model", self.settings["model"])
+        self.js("updatePrefs", self.settings["updates"], update.VERSION, update.CAN_APPLY)
+        self.push_update()
 
     def run_setup(self):
         self.in_setup = True
@@ -358,7 +364,7 @@ class Jarvis:
             return
         self.services = True
         warm_up = lambda: audio.transcribe(np.zeros(audio.HZ, dtype="float32"))
-        targets = [warm_up, self.hotkey, self.monitor]
+        targets = [warm_up, self.hotkey, self.monitor, self.watch_updates]
         if WINDOWS:
             targets.append(self.tray)
         for target in targets:
@@ -392,6 +398,50 @@ class Jarvis:
             pystray.MenuItem(lambda i: i18n.t("menu_quit"), lambda: self.quit()),
         ))
         self.icon.run()
+
+    # ---- updates
+    def push_update(self, **changes):
+        self.update.update(changes)
+        self.js("update", self.update)
+
+    def watch_updates(self):
+        while True:
+            self.check_update()
+            time.sleep(UPDATE_EVERY)
+
+    def check_update(self):
+        if self.installer or not self.updating.acquire(blocking=False):
+            return
+        try:
+            self.push_update(state="checking")
+            self.release = update.check()
+            self.push_update(state="available" if self.release else "current",
+                             version=self.release["version"] if self.release else "")
+        except Exception as e:
+            print(f"Update check failed: {e}", file=sys.stderr)
+            self.push_update(state="error")
+        finally:
+            self.updating.release()
+        if self.release and update.CAN_APPLY and self.settings["updates"] == "auto":
+            self.download_update()
+
+    def download_update(self):
+        if self.installer or not self.release or not self.updating.acquire(blocking=False):
+            return
+        try:
+            self.push_update(state="downloading", done=0, total=self.release["size"])
+            self.installer = update.download(self.release, lambda done, total: self.push_update(done=done, total=total))
+            self.push_update(state="ready")
+        except Exception as e:
+            print(f"Update download failed: {e}", file=sys.stderr)
+            self.push_update(state="error")
+        finally:
+            self.updating.release()
+
+    def apply_update(self):
+        if self.installer and self.state not in ("working", "confirming"):
+            update.apply(self.installer)
+            self.quit()
 
     def idle_too_long(self) -> bool:
         after = self.settings["autohide"]
@@ -501,18 +551,57 @@ class Api:
         self.touch()
 
     def set_model(self, model):
-        """Used from the next new conversation; the running one keeps its model."""
-        self._j.save(model=model if model in MODELS else "")
+        """Used from the next new conversation; the running one keeps its model. Returns an error or an empty string."""
+        model = str(model).strip().lower()
+        if model in ("", "default"):
+            self._j.save(model="")
+            return ""
+        if not MODEL_NAME.fullmatch(model):
+            return i18n.t("model_unknown")
+        try:
+            asyncio.run_coroutine_threadsafe(self._j.brain.try_model(model), self._j.loop).result(60)
+        except Exception as e:
+            return str(e)[:200]
+        self._j.save(model=model)
+        return ""
+
+    def models(self):
+        try:
+            found = asyncio.run_coroutine_threadsafe(self._j.brain.models(), self._j.loop).result(60)
+        except Exception as e:
+            print(f"Model list unavailable: {e}", file=sys.stderr)
+            found = []
+        return {"models": [m for m in found if m[0] != "default"], "chosen": self._j.settings["model"]}
+
+    def check_update(self):
+        self._j.check_update()
+
+    def download_update(self):
+        if update.CAN_APPLY:
+            self._j.download_update()
+        else:
+            system.open_path(update.PAGE)
+
+    def apply_update(self):
+        self._j.apply_update()
+
+    def set_updates(self, mode):
+        self._j.save(updates="manual" if mode == "manual" else "auto")
+        if mode != "manual" and self._j.release and update.CAN_APPLY:
+            threading.Thread(target=self._j.download_update, daemon=True).start()
 
     def claude_info(self):
         return {"system": system.user_cli(), "choice": self._j.settings["claude"]}
+
+    def _progress(self, label):
+        return lambda done, total: self._j.js("progress", label, done, total)
 
     def set_claude(self, choice):
         """Use the Claude Code of this computer, or a private copy. Returns an error message, or an empty string."""
         choice = "system" if choice == "system" else "private"
         try:
             if choice == "private" and self._j.cli() in ("", system.user_cli()):
-                system.download_cli()
+                system.download_cli(self._progress("Claude Code"))
         except Exception as e:
             return str(e)[:200]
         self._j.save(claude=choice)
@@ -549,8 +638,11 @@ class Api:
         """Download what the first request needs. Returns an error message, or an empty string."""
         try:
             if not self._j.cli():
-                system.download_cli()
-            audio.ensure_model()
+                system.download_cli(self._progress("Claude Code"))
+            audio.ensure_model(self._progress(i18n.t("p_model")))
+            if self._j.voice().endswith(".onnx"):
+                self._j.js("progress", i18n.t("p_voice"), 0, 0)  # size unknown
+                audio.ensure_voice(self._j.voice())
             return ""
         except Exception as e:
             return str(e)[:200]

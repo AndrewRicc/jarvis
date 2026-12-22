@@ -1,6 +1,7 @@
 """Link to Claude Code. Every tool goes through guard.check before it runs."""
 import os
 import platform
+import re
 import subprocess
 from pathlib import Path
 
@@ -42,6 +43,9 @@ def system_prompt() -> str:
     name = {"Darwin": "macOS"}.get(platform.system(), platform.system())
     return (PROMPT.read_text("utf-8").replace("{os}", name).replace("{apps}", apps)
             .replace("{language}", i18n.t("english_name")).replace("{sir}", i18n.t("sir")))
+
+
+MODEL_NAME = re.compile(r"default|fable|opus|sonnet|haiku|claude-[a-z0-9.\-]+(\[1m\])?")
 
 
 class Plan:
@@ -121,10 +125,11 @@ class Brain:
         self.plan_tool = plan_tool
 
         @tool("set_model", "Switch the Claude model of this conversation. Only when the user explicitly asks for it. "
-              "model: fable, opus, sonnet, haiku, or default.", {"model": str})
+              "model: default, an alias (fable, opus, sonnet, haiku) for the latest, or a full id such as "
+              "claude-sonnet-5-6 for a given version.", {"model": str})
         async def model_tool(args):
             name = str(args.get("model", "")).strip().lower()
-            if name not in ("fable", "opus", "sonnet", "haiku", "default"):
+            if not MODEL_NAME.fullmatch(name):
                 return {"content": [{"type": "text", "text": f"Unknown model: {name}"}], "is_error": True}
             try:
                 await self.client.set_model(None if name == "default" else name)
@@ -147,6 +152,17 @@ class Brain:
             cli_path=self.cli() or None,
             model=self.model() or None,
         )
+
+    async def models(self) -> list[tuple[str, str]]:
+        """(id, label) of the models this Claude Code and account offer. Does not touch the conversation."""
+        async with ClaudeSDKClient(self.options()) as client:
+            info = await client.get_server_info()
+        return [(m["value"], m.get("displayName") or m["value"]) for m in (info or {}).get("models", [])]
+
+    async def try_model(self, name: str):
+        """Raise if the account cannot use this model."""
+        async with ClaudeSDKClient(self.options()) as client:
+            await client.set_model(name)
 
     async def ask(self, text: str) -> str:
         try:

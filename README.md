@@ -49,6 +49,10 @@ Start at boot from source (Windows): `.\install-startup.ps1` (`-Remove` to undo)
 
 Online voices send the spoken replies to Microsoft; offline, or with "Local voice", speech is made on your computer.
 
+## Updates
+
+Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. On Windows it downloads the new installer (automatically, or when you ask), checks its checksum and applies it with a restart. On other systems it opens the download page.
+
 ## Safety
 
 `jarvis/guard.py` lists the actions that run freely. Everything else asks for confirmation.

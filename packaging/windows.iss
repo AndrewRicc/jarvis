@@ -46,7 +46,15 @@ Name: "{autodesktop}\{#Name}"; Filename: "{app}\Jarvis.exe"; Tasks: desktopicon
 Name: "{userstartup}\{#Name}"; Filename: "{app}\Jarvis.exe"; Tasks: startup
 
 [Run]
+; after an update applied from the app, which runs this setup silently
+Filename: "{app}\Jarvis.exe"; Flags: nowait; Check: Relaunch
 Filename: "{app}\Jarvis.exe"; Description: "{cm:LaunchProgram,Jarvis}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := Pos('/RELAUNCH', Uppercase(GetCmdTail)) > 0;
+end;
 
 [UninstallRun]
 ; a running Jarvis would keep its files locked

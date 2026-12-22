@@ -1,4 +1,5 @@
 # PyInstaller: run from the repo root with `pyinstaller packaging/jarvis.spec`
+import os
 import sys
 from pathlib import Path
 
@@ -18,6 +19,9 @@ icon.save(icon_path)
 datas = [(str(root / "jarvis" / "ui"), "jarvis/ui"), (str(root / "jarvis" / "locales"), "jarvis/locales"),
          (str(root / "jarvis" / "prompt.md"), "jarvis")]
 binaries, hidden = [], []
+# the version the update check compares with the latest tag
+(root / "build" / "version.txt").write_text(os.environ.get("VERSION") or "0.0.0", "utf-8")
+datas.append((str(root / "build" / "version.txt"), "jarvis"))
 # these ship data files or native libraries that PyInstaller does not find by itself
 for package in ("claude_agent_sdk", "faster_whisper", "piper", "keyring", "pynput"):
     d, b, h = collect_all(package)

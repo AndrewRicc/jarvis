@@ -14,12 +14,14 @@ from pathlib import Path
 import numpy as np
 
 from . import i18n
-from .system import DATA, WINDOWS
+from .system import DATA, WINDOWS, fetch, get_json
 
 HZ, BLOCK = 16000, 1600  # 0.1 s blocks
 SILENCE, NO_SPEECH, LONGEST = 1.5, 6.0, 60.0
 WAV = Path(tempfile.gettempdir()) / "jarvis-voice.wav"
 MODEL = DATA / "models" / "whisper-small"
+REPO = "Systran/faster-whisper-small"
+MODEL_FILES = ("config.json", "tokenizer.json", "vocabulary.txt", "model.bin")
 # language -> (default online voice, local Piper voice)
 VOICES = {"en": ("en-GB-RyanNeural", "en_GB-alan-low.onnx"), "it": ("it-IT-DiegoNeural", "it_IT-riccardo-x_low.onnx"),
           "es": ("es-ES-AlvaroNeural", "es_ES-carlfm-x_low.onnx"), "fr": ("fr-FR-HenriNeural", "fr_FR-siwis-low.onnx"),
@@ -32,11 +34,28 @@ _saying = threading.Lock()
 _ticket = 0
 
 
-def ensure_model():
+def ensure_model(progress=lambda done, total: None):
     """Download the speech model the first time."""
-    if not (MODEL / "model.bin").is_file():
-        from huggingface_hub import snapshot_download
-        snapshot_download("Systran/faster-whisper-small", local_dir=MODEL)
+    if (MODEL / "model.bin").is_file():
+        return
+    listed = get_json(f"https://huggingface.co/api/models/{REPO}/tree/main")
+    # model.bin goes last: its presence marks a complete download
+    files = sorted((f for f in listed if f["path"] in MODEL_FILES), key=lambda f: f["path"] == "model.bin")
+    total, done = sum(f["size"] for f in files), 0
+    for f in files:
+        fetch(f"https://huggingface.co/{REPO}/resolve/main/{f['path']}", MODEL / f["path"],
+              lambda part, _: progress(done + part, total), f.get("lfs", {}).get("oid", ""))
+        done += f["size"]
+
+
+def ensure_voice(voice: str):
+    """Download a local Piper voice if it is missing."""
+    path = DATA / "voices" / voice
+    if not path.is_file():
+        from piper.download_voices import download_voice
+        path.parent.mkdir(parents=True, exist_ok=True)
+        download_voice(voice.removesuffix(".onnx"), path.parent)
+    return path
 
 
 def load_whisper():
@@ -168,12 +187,7 @@ def piper_wav(text: str, voice: str):
     global _piper
     if _piper[0] != voice:
         from piper import PiperVoice
-        path = DATA / "voices" / voice
-        if not path.is_file():
-            from piper.download_voices import download_voice
-            path.parent.mkdir(parents=True, exist_ok=True)
-            download_voice(voice.removesuffix(".onnx"), path.parent)
-        _piper = (voice, PiperVoice.load(path))
+        _piper = (voice, PiperVoice.load(ensure_voice(voice)))
     with wave.open(str(WAV), "wb") as f:
         _piper[1].synthesize_wav(text, f)
 
