@@ -95,7 +95,6 @@
  "ready_analyze": "Pronto ad analizzare: {names}",
  "request_log": "Richiesta: {text}",
  "using_log": "Uso: {name}",
- "rest_on_screen": "Il resto è a schermo, signore.",
  "menu_open": "Apri",
  "menu_quit": "Esci",
  "err_login": "Claude non è collegato, signore. Rifaccia la configurazione dalle impostazioni.",
@@ -137,5 +136,17 @@
  "up_download": "Scarica",
  "up_page": "Apri la pagina di download",
  "up_apply": "Applica e riavvia",
- "up_error": "Aggiornamento non riuscito. Riprovi più tardi."
+ "up_error": "Aggiornamento non riuscito. Riprovi più tardi.",
+ "connectors": "Connettori",
+ "con_note": "Servizi del suo account claude.ai. Serve l'accesso con l'account Claude, non con la chiave API. Ciò che Jarvis legge da lì viene inviato a Claude.",
+ "con_add": "Aggiungi o autorizza su claude.ai",
+ "con_refresh": "Aggiorna l'elenco",
+ "con_loading": "Cerco i connettori…",
+ "con_none": "Nessun connettore trovato.",
+ "con_error": "L'elenco non è disponibile al momento.",
+ "con_use": "Jarvis può usarlo",
+ "con_read": "Leggi senza chiedermi conferma",
+ "con_connected": "Collegato",
+ "con_needs_auth": "Da autorizzare su claude.ai",
+ "con_unavailable": "Non disponibile"
 }

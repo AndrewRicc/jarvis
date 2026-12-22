@@ -57,6 +57,11 @@ body:not(.history) #history,body:not(.history) #latest{opacity:0;visibility:hidd
 .page label{display:flex;flex-direction:column;gap:6px;width:100%;max-width:420px;color:#9fc2d4}
 .page p{color:#9fc2d4;max-width:60ch}
 .page select{width:100%;padding:11px 12px}
+#conlist{display:flex;flex-direction:column;gap:10px;width:100%;max-width:420px}
+#conlist fieldset{border:1px solid rgba(var(--c),.3);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+#conlist label{flex-direction:row;align-items:center;gap:8px}
+#conlist input{width:auto;accent-color:rgb(var(--c))}
+#conlist small{color:#9fc2d4}
 .history #orb,.settings #orb{left:2vw;top:66vh;width:20vw;height:32vh}
 .settings #panel{opacity:1;visibility:visible}
 .settings #t,.settings #r,.settings #controls,.settings .hud,.settings #st,.history #t,.history #r,.history .hud,.history #st{opacity:0;visibility:hidden}
@@ -136,6 +141,7 @@ body:not(.history) #latest{translate:0 10px}
 <button role="tab" data-page="voice" aria-selected="false" data-i18n="voice"></button>
 <button role="tab" data-page="microphone" aria-selected="false" data-i18n="microphone"></button>
 <button role="tab" data-page="model" aria-selected="false" data-i18n="model"></button>
+<button role="tab" data-page="connectors" aria-selected="false" data-i18n="connectors"></button>
 <button role="tab" data-page="updates" aria-selected="false" data-i18n="updates"></button>
 <button role="tab" data-page="conversation" aria-selected="false" data-i18n="conversation"></button>
 </nav>
@@ -161,6 +167,13 @@ body:not(.history) #latest{translate:0 10px}
 <section class="page" id="microphone" hidden><h2 data-i18n="microphone"></h2>
 <label><span data-i18n="listen_from"></span><select id="device"></select></label>
 <p data-i18n="mic_note"></p>
+</section>
+<section class="page" id="connectors" hidden><h2 data-i18n="connectors"></h2>
+<p data-i18n="con_note"></p>
+<p id="constatus" role="status"></p>
+<div id="conlist"></div>
+<button id="conadd" data-i18n="con_add"></button>
+<button id="conrefresh" data-i18n="con_refresh"></button>
 </section>
 <section class="page" id="updates" hidden><h2 data-i18n="updates"></h2>
 <p id="version"></p>
@@ -251,6 +264,24 @@ async function pickModel(name) {
   await fillModels();
 }
 
+async function fillConnectors() {
+  $('constatus').textContent = T_.con_loading; $('conlist').replaceChildren();
+  const { items, error } = await api().connectors();
+  $('constatus').textContent = error ? T_.con_error : items.length ? '' : T_.con_none;
+  $('conlist').replaceChildren(...items.map(c => {
+    const box = document.createElement('fieldset'), legend = document.createElement('legend'), state = document.createElement('small');
+    legend.textContent = c.label;
+    state.textContent = { connected: T_.con_connected, 'needs-auth': T_.con_needs_auth }[c.status] || T_.con_unavailable;
+    const tick = (text, checked) => { const label = document.createElement('label'), input = document.createElement('input'); input.type = 'checkbox'; input.checked = checked; label.append(input, document.createTextNode(text)); box.append(label); return input; };
+    box.append(legend, state);
+    const use = tick(T_.con_use, c.on), read = tick(T_.con_read, c.read);
+    const sync = () => { use.disabled = c.status !== 'connected' && !use.checked; read.disabled = !use.checked; if (!use.checked) read.checked = false; };
+    use.onchange = read.onchange = () => { sync(); api().set_connector(c.name, use.checked, read.checked); };
+    sync();
+    return box;
+  }));
+}
+
 const ui = {
   strings(t, code) {
     T_ = t; language = code; document.documentElement.lang = code;
@@ -307,7 +338,7 @@ async function view(name, move = true) {
   api().panel(name !== '');
   if (name !== 'settings') return;
   showUpdate();
-  await Promise.all([fillLanguages(), fillVoices(), fillMics(), fillModels()]);
+  await Promise.all([fillLanguages(), fillVoices(), fillMics(), fillModels(), $('connectors').hidden ? null : fillConnectors()]);
 }
 const option = ([value, label]) => new Option(label, value);
 async function voiceList() {
@@ -418,6 +449,7 @@ for (const tab of $('menu').children) tab.onclick = () => {
   for (const other of $('menu').children) other.setAttribute('aria-selected', other === tab);
   for (const page of document.querySelectorAll('.page')) page.hidden = page.id !== tab.dataset.page;
   rise($(tab.dataset.page).children);
+  if (tab.dataset.page === 'connectors' && api()) fillConnectors();
 };
 $('device').onchange = () => api().set_mic($('device').value);
 $('new').onclick = () => { api().reset(); view(''); };
@@ -427,6 +459,8 @@ $('closing').onchange = () => api().set_close($('closing').value);
 $('autohide').onchange = () => api().set_autohide($('autohide').value);
 $('modelname').onchange = () => pickModel($('modelname').value);
 $('modelid').onchange = () => $('modelid').value.trim() && pickModel($('modelid').value.trim());
+$('conadd').onclick = () => api().open_connectors();
+$('conrefresh').onclick = () => fillConnectors();
 $('upmode').onchange = () => api().set_updates($('upmode').value);
 $('upcheck').onclick = () => api().check_update();
 $('lang').onchange = async () => { await api().set_language($('lang').value); fillVoices(); fillMics(); };

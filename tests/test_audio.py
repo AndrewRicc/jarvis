@@ -3,8 +3,9 @@ import unittest
 from unittest import mock
 
 import numpy as np
+import sounddevice as sd
 
-from jarvis import i18n
+from jarvis import audio, i18n
 from jarvis.audio import BLOCK, capture, input_devices, is_yes, listen, speakable
 
 
@@ -47,8 +48,34 @@ class Audio(unittest.TestCase):
         self.assertNotIn("Users", out)
         self.assertIn("ecco", out)
         long = speakable("Una frase di prova piuttosto lunga. " * 40)
-        self.assertLess(len(long), 400)
-        self.assertIn("a schermo", long)
+        self.assertEqual(long, ("Una frase di prova piuttosto lunga. " * 40).strip())  # read in full
+
+    def test_long_reply_is_read_piece_by_piece(self):
+        text = "Una frase di prova piuttosto lunga. " * 40
+        parts = audio.pieces(text.strip())
+        self.assertEqual(" ".join(parts), text.strip())
+        self.assertLess(len(parts[0]), 200)
+        self.assertTrue(all(len(p) < 400 for p in parts))
+
+        def fake(part, voice):
+            return np.ones((100, 1), dtype=np.int16), 24000
+
+        with mock.patch.object(audio, "synthesize", fake), mock.patch.object(audio.Player, "play"):
+            audio.say(text, "x")
+            for t in threading.enumerate():
+                if t is not threading.current_thread():
+                    t.join(2)
+        self.assertEqual((len(audio.player.data), audio.player.pending), (100 * len(parts), False))
+
+    def test_player_waits_for_the_next_piece(self):
+        player, out = audio.Player(), np.ones((8, 1), dtype=np.int16)
+        loaded = player.load(np.ones((4, 1), dtype=np.int16), 24000, pending=True)
+        player._feed(out, 8)  # ran out: silence, and playback goes on
+        self.assertEqual(out[4:].max(), 0)
+        self.assertTrue(player.append(loaded, np.ones((4, 1), dtype=np.int16), 24000, False))
+        with self.assertRaises(sd.CallbackStop):
+            player._feed(out, 8)
+        self.assertFalse(player.append(loaded - 1, None, 0, False))
 
     def test_is_yes(self):
         for yes in ("Sì.", "si", "Confermo!", "sì, confermo", "Va bene.", "Procedi"):

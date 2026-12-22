@@ -2,7 +2,7 @@ import asyncio
 import sys
 import unittest
 
-from jarvis.brain import Plan, friendly, make_hook
+from jarvis.brain import Brain, Plan, friendly, make_hook
 
 
 class Hook(unittest.TestCase):
@@ -49,6 +49,33 @@ class Hook(unittest.TestCase):
         denied = Plan(refuse)
         self.assertFalse(asyncio.run(denied.propose(actions)))
         self.assertFalse(denied.allows("Bash", {"command": "mkdir y"}))
+
+    def test_connectors_are_off_until_switched_on(self):
+        asked = []
+
+        async def confirm(q):
+            asked.append(q)
+            return False
+
+        async def run(brain, tool, args):
+            out = await make_hook(confirm, None, brain.permissions)({"tool_name": tool, "tool_input": args}, "1", None)
+            return out["hookSpecificOutput"]["permissionDecision"]
+
+        chosen = [[], []]
+        brain = Brain(confirm, None, chosen=lambda: chosen)
+        brain.readonly = {"mcp__claude_ai_Google_Drive__search_files"}
+        read, write = "mcp__claude_ai_Google_Drive__search_files", "mcp__claude_ai_Google_Drive__create_file"
+        self.assertEqual((asyncio.run(run(brain, read, {})), asked), ("deny", []))  # off: not even asked
+        chosen[:] = [["claude.ai Google Drive"], []]
+        asyncio.run(run(brain, read, {}))
+        self.assertEqual(len(asked), 1)  # on: every use asks
+        chosen[1] = ["claude.ai Google Drive"]
+        self.assertEqual(asyncio.run(run(brain, read, {})), "allow")
+        self.assertEqual((asyncio.run(run(brain, write, {})), len(asked)), ("deny", 2))  # writing still asks
+        url = {"target": "https://example.com/data"}
+        self.assertEqual(asyncio.run(run(brain, "mcp__jarvis__open", url)), "deny")
+        chosen[:] = [[], []]
+        self.assertEqual(asyncio.run(run(brain, "mcp__jarvis__open", url)), "allow")
 
     def test_friendly(self):
         self.assertIn("not connected", friendly("Not logged in · Please run /login"))

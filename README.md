@@ -49,6 +49,10 @@ Start at boot from source (Windows): `.\install-startup.ps1` (`-Remove` to undo)
 
 Online voices send the spoken replies to Microsoft; offline, or with "Local voice", speech is made on your computer.
 
+## Connectors
+
+Settings > Connectors lists the connectors of your claude.ai account (Google Drive, Gmail, Calendar and others). All are off until you switch them on. Every use asks for your yes; you can let a connector be read without asking. While one is on, opening a web address asks too. They need sign-in with a Claude account: add or authorize them on claude.ai.
+
 ## Updates
 
 Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. On Windows it downloads the new installer (automatically, or when you ask), checks its checksum and applies it with a restart. On other systems it opens the download page.

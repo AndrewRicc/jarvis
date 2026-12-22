@@ -52,8 +52,24 @@ def _safe_posix(target: str, mac: bool) -> bool:
     return path.is_file() and path.suffix.lower() in DOCUMENTS and not SECRET.search(str(path))
 
 
-def check(tool: str, args: dict) -> str | None:
-    """None if the action is free, otherwise its description, to show the user."""
+CONNECTORS_PAGE = "https://claude.ai/settings/connectors"
+
+
+def slug(server: str) -> str:
+    """The form a server name takes inside its tool names (mcp__<server>__<tool>)."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", server)
+
+
+def connector(tool: str) -> str | None:
+    """The server of a tool that is not one of Jarvis's own."""
+    return tool.split("__")[1] if tool.startswith("mcp__") and not tool.startswith("mcp__jarvis__") else None
+
+
+def check(tool: str, args: dict, free=frozenset(), connected: bool = False) -> str | None:
+    """None if the action is free, otherwise its description, to show the user.
+    free: connector tools the user lets run unasked. connected: some connector is on, so private data is in reach."""
+    if tool in free:
+        return None
     if tool in ("WebSearch", "ToolSearch", "mcp__jarvis__plan", "mcp__jarvis__set_model"):  # ToolSearch only loads descriptions; plan asks by itself
         return None
     if tool in ("Read", "Glob", "Grep"):
@@ -63,7 +79,9 @@ def check(tool: str, args: dict) -> str | None:
         return t("g_secrets", what=hit) if hit else None
     if tool == "mcp__jarvis__open":
         target = str(args.get("target", ""))
-        return None if _safe_target(target) else t("g_open", what=target)
+        # with private data in reach, even a plain address could carry it away in its path
+        leaks = connected and re.match(r"https?://", target, re.I) and target != CONNECTORS_PAGE
+        return None if _safe_target(target) and not leaks else t("g_open", what=target)
     if tool in ("Bash", "PowerShell"):
         return t("g_run", what=args.get("command", ""))
     if tool in ("Write", "Edit", "NotebookEdit"):

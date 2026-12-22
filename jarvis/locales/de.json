@@ -92,7 +92,6 @@
  "ready_analyze": "Bereit zur Analyse: {names}",
  "request_log": "Anfrage: {text}",
  "using_log": "Nutze: {name}",
- "rest_on_screen": "Der Rest steht auf dem Bildschirm, Sir.",
  "menu_open": "Öffnen",
  "menu_quit": "Beenden",
  "err_login": "Claude ist nicht verbunden, Sir. Wiederholen Sie die Einrichtung in den Einstellungen.",
@@ -134,5 +133,17 @@
  "up_download": "Herunterladen",
  "up_page": "Download-Seite öffnen",
  "up_apply": "Anwenden und neu starten",
- "up_error": "Das Update ist fehlgeschlagen. Versuchen Sie es später."
+ "up_error": "Das Update ist fehlgeschlagen. Versuchen Sie es später.",
+ "connectors": "Konnektoren",
+ "con_note": "Dienste Ihres claude.ai-Kontos. Dafür ist die Anmeldung mit einem Claude-Konto nötig, kein API-Schlüssel. Was Jarvis dort liest, geht an Claude.",
+ "con_add": "Auf claude.ai hinzufügen oder freigeben",
+ "con_refresh": "Liste aktualisieren",
+ "con_loading": "Suche Konnektoren…",
+ "con_none": "Keine Konnektoren gefunden.",
+ "con_error": "Die Liste ist gerade nicht verfügbar.",
+ "con_use": "Jarvis darf ihn nutzen",
+ "con_read": "Ohne Rückfrage lesen",
+ "con_connected": "Verbunden",
+ "con_needs_auth": "Auf claude.ai freizugeben",
+ "con_unavailable": "Nicht verfügbar"
 }

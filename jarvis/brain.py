@@ -1,4 +1,5 @@
 """Link to Claude Code. Every tool goes through guard.check before it runs."""
+import asyncio
 import os
 import platform
 import re
@@ -9,7 +10,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               ResultMessage, TextBlock, ToolUseBlock, create_sdk_mcp_server, tool)
 
 from . import i18n
-from .guard import check
+from .guard import check, connector, slug
 from .system import WINDOWS, open_path
 
 PROMPT = Path(__file__).with_name("prompt.md")
@@ -88,23 +89,36 @@ PLAN_SCHEMA = {"type": "object", "required": ["actions"], "properties": {"action
         "argument": {"type": "string", "description": "full file path, or exact command"}}}}}}
 
 
-def make_hook(confirm, plan=None):
+def make_hook(confirm, plan=None, permissions=lambda: (set(), set())):
+    """permissions() -> (servers of the connectors switched on, tools that may run unasked), read at every call."""
     async def hook(data, tool_use_id, context):
+        reason = "The user did not give consent."
         try:
-            question = check(data["tool_name"], data["tool_input"])
-            ok = (question is None or (plan is not None and plan.allows(data["tool_name"], data["tool_input"]))
-                  or await confirm(question) is True)
+            tool = data["tool_name"]
+            enabled, free = permissions()
+            server = connector(tool)
+            if server and server not in enabled:
+                ok, reason = False, "This connector is switched off in Jarvis's settings."
+            else:
+                question = check(tool, data["tool_input"], free, bool(enabled))
+                ok = (question is None or (plan is not None and plan.allows(tool, data["tool_input"]))
+                      or await confirm(question) is True)
         except Exception:  # when in doubt, do not run
             ok = False
         out = {"hookEventName": "PreToolUse", "permissionDecision": "allow" if ok else "deny"}
         if not ok:
-            out["permissionDecisionReason"] = "The user did not give consent."
+            out["permissionDecisionReason"] = reason
         return {"hookSpecificOutput": out}
     return hook
 
 
 class Brain:
-    def __init__(self, confirm, on_event, api_key=lambda: None, cli=lambda: None, model=lambda: ""):
+    def __init__(self, confirm, on_event, api_key=lambda: None, cli=lambda: None, model=lambda: "",
+                 chosen=lambda: ([], [])):
+        self.chosen = chosen  # (connectors switched on, those that may be read without asking)
+        self.known, self.readonly = set(), set()  # connector names and their read-only tools, once listed
+        self.session = None
+        self.stale = False  # the options changed: reconnect, keeping the conversation
         self.api_key = api_key
         self.model = model
         self.cli = cli
@@ -139,14 +153,44 @@ class Brain:
 
         self.model_tool = model_tool
 
-    def options(self) -> ClaudeAgentOptions:
+    def permissions(self) -> tuple[set, set]:
+        on, read = self.chosen()
+        enabled = {slug(n) for n in on}
+        prefixes = tuple(f"mcp__{slug(n)}__" for n in read if n in on)
+        return enabled, {t for t in self.readonly if t.startswith(prefixes)}
+
+    async def _status(self, client) -> list[dict]:
+        """The claude.ai connectors of the account, waiting for them to finish loading."""
+        for attempt in range(12):
+            servers = (await client.get_mcp_status())["mcpServers"]
+            if not any(s["status"] == "pending" for s in servers) and (servers or attempt > 4):
+                break
+            await asyncio.sleep(1)
+        found = [s for s in servers if s.get("scope") == "claudeai"]
+        for s in found:
+            self.known.add(s["name"])
+            self.readonly |= {f"mcp__{slug(s['name'])}__{slug(t['name'])}" for t in s.get("tools", [])
+                              if (t.get("annotations") or {}).get("readOnly") is True}
+        return found
+
+    async def connectors(self) -> list[tuple[str, str]]:
+        """(name, status) of each connector. Does not touch the conversation."""
+        async with ClaudeSDKClient(self.options(listing=True)) as client:
+            return [(s["name"], s["status"]) for s in await self._status(client)]
+
+    def options(self, listing: bool = False) -> ClaudeAgentOptions:
         key = self.api_key()
+        on = self.chosen()[0]
         return ClaudeAgentOptions(
             system_prompt={"type": "preset", "preset": "claude_code", "append": system_prompt()},
             setting_sources=[],  # no personal settings, plugins or CLAUDE.md
-            strict_mcp_config=True,  # no account connectors
+            # account connectors only if the user switched some on; the hook refuses the others
+            # shortcut: MCP servers of the user's own Claude Code are then loaded too (and refused)
+            strict_mcp_config=not (on or listing),
+            disallowed_tools=[f"mcp__{slug(n)}" for n in self.known if n not in on],
+            resume=None if listing else self.session,
             mcp_servers={"jarvis": create_sdk_mcp_server("jarvis", tools=[open_target, self.plan_tool, self.model_tool])},
-            hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(self.confirm, self.plan)], timeout=90)]},
+            hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(self.confirm, self.plan, self.permissions)], timeout=90)]},
             env={"ENABLE_TOOL_SEARCH": "false", **({"ANTHROPIC_API_KEY": key} if key else {})},  # no tool search: open and plan are there at once
             cwd=str(Path.home()),
             cli_path=self.cli() or None,
@@ -166,10 +210,15 @@ class Brain:
 
     async def ask(self, text: str) -> str:
         try:
+            if self.stale:
+                await self.disconnect()
+                self.stale = False
             if self.client is None:
                 client = ClaudeSDKClient(self.options())
                 await client.connect()
                 self.client = client
+                if self.chosen()[0]:
+                    await self._status(client)  # which of their tools only read
             self.plan.approved.clear()
             await self.client.query(text)
             parts = []
@@ -180,8 +229,10 @@ class Brain:
                             parts.append(block.text)
                         elif isinstance(block, ToolUseBlock):
                             self.on_event("tool", block.name)
-                elif isinstance(msg, ResultMessage) and msg.is_error:
-                    return friendly(msg.result or " ".join(parts) or msg.subtype)
+                elif isinstance(msg, ResultMessage):
+                    self.session = msg.session_id
+                    if msg.is_error:
+                        return friendly(msg.result or " ".join(parts) or msg.subtype)
             return "\n".join(parts).strip()
         except Exception as e:
             await self.reset()
@@ -192,9 +243,13 @@ class Brain:
             await self.client.interrupt()
 
     async def reset(self):
+        self.session = None
+        await self.disconnect()
+
+    async def disconnect(self):
         client, self.client = self.client, None
         if client:
             try:
                 await client.disconnect()
             except Exception:
-                pass  # la conversazione è comunque abbandonata
+                pass  # this client is abandoned anyway

@@ -94,7 +94,6 @@
  "ready_analyze": "Ready to look at: {names}",
  "request_log": "Request: {text}",
  "using_log": "Using: {name}",
- "rest_on_screen": "The rest is on screen, sir.",
  "menu_open": "Open",
  "menu_quit": "Quit",
  "err_login": "Claude is not connected, sir. Run setup again from the settings.",
@@ -136,5 +135,17 @@
  "up_download": "Download",
  "up_page": "Open the download page",
  "up_apply": "Apply and restart",
- "up_error": "The update failed. Try again later."
+ "up_error": "The update failed. Try again later.",
+ "connectors": "Connectors",
+ "con_note": "Services of your claude.ai account. They need sign-in with a Claude account, not an API key. What Jarvis reads from them goes to Claude.",
+ "con_add": "Add or authorize on claude.ai",
+ "con_refresh": "Refresh the list",
+ "con_loading": "Looking for connectors…",
+ "con_none": "No connectors found.",
+ "con_error": "The list is not available right now.",
+ "con_use": "Let Jarvis use it",
+ "con_read": "Read without asking me",
+ "con_connected": "Connected",
+ "con_needs_auth": "To be authorized on claude.ai",
+ "con_unavailable": "Unavailable"
 }

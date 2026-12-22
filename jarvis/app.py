@@ -14,13 +14,15 @@ import numpy as np
 
 from . import audio, i18n, system, update
 from .brain import MODEL_NAME, Brain
+from .guard import CONNECTORS_PAGE
 from .system import DATA, FROZEN, MAC, WINDOWS
 
 SETTINGS = DATA / "settings.json"
 DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
             "voice": "", "microphone": "", "setup_done": False,
             "claude": "", "close": "tray",
-            "autohide": 0, "model": "", "updates": "auto"}  # autohide: idle seconds, 0 = never
+            "autohide": 0, "model": "", "updates": "auto",
+            "connectors": [], "connectors_read": []}  # autohide: idle seconds, 0 = never
 UPDATE_EVERY = 6 * 3600
 KEYCHAIN = ("jarvis", "anthropic_api_key")
 
@@ -145,7 +147,8 @@ class Jarvis:
         self.win = Window(lambda: self.view)
         self.view = None  # pywebview window
         self.loop = asyncio.new_event_loop()
-        self.brain = Brain(self.confirm, self.on_event, api_key, self.cli, lambda: self.settings["model"])
+        self.brain = Brain(self.confirm, self.on_event, api_key, self.cli, lambda: self.settings["model"],
+                           lambda: (self.settings["connectors"], self.settings["connectors_read"]))
         self.icon = None
         self.update = {"state": "current", "version": "", "done": 0, "total": 0}
         self.release = None  # the newer release found
@@ -592,6 +595,28 @@ class Api:
 
     def claude_info(self):
         return {"system": system.user_cli(), "choice": self._j.settings["claude"]}
+
+    def connectors(self):
+        j = self._j
+        try:
+            found = asyncio.run_coroutine_threadsafe(j.brain.connectors(), j.loop).result(60)
+        except Exception as e:
+            print(f"Connector list unavailable: {e}", file=sys.stderr)
+            return {"items": [], "error": True}
+        return {"error": False, "items": [
+            {"name": name, "label": name.removeprefix("claude.ai "), "status": status,
+             "on": name in j.settings["connectors"], "read": name in j.settings["connectors_read"]}
+            for name, status in found]}
+
+    def set_connector(self, name, on, read):
+        j = self._j
+        for key, wanted in (("connectors", on), ("connectors_read", on and read)):
+            names = [n for n in j.settings[key] if n != name]
+            j.save(**{key: names + [str(name)] if wanted else names})
+        j.brain.stale = True  # applies from the next request; switching off is enforced at once
+
+    def open_connectors(self):
+        system.open_path(CONNECTORS_PAGE)
 
     def _progress(self, label):
         return lambda done, total: self._j.js("progress", label, done, total)

@@ -5,7 +5,6 @@ import os
 import queue
 import re
 import sys
-import tempfile
 import threading
 import time
 import wave
@@ -18,7 +17,6 @@ from .system import DATA, WINDOWS, fetch, get_json
 
 HZ, BLOCK = 16000, 1600  # 0.1 s blocks
 SILENCE, NO_SPEECH, LONGEST = 1.5, 6.0, 60.0
-WAV = Path(tempfile.gettempdir()) / "jarvis-voice.wav"
 MODEL = DATA / "models" / "whisper-small"
 REPO = "Systran/faster-whisper-small"
 MODEL_FILES = ("config.json", "tokenizer.json", "vocabulary.txt", "model.bin")
@@ -140,11 +138,18 @@ def listen(on_partial, stop, microphone: str = "") -> str:
 def speakable(text: str) -> str:
     text = re.sub(r"```.*?(```|$)", " ", text, flags=re.S)
     text = re.sub(r"https?://\S+|[A-Za-z]:\\[^\s`\"]+|(?<![\w/])/[\w.~-]+/[^\s`\"]*|`[^`]*[\\/][^`]*`", " ", text)
-    text = " ".join(re.sub(r"[*_#`|>]", "", text).split())
-    if len(text) <= 350:
-        return text
-    cut = max(text.rfind(c, 0, 350) for c in ".!?")
-    return text[:cut + 1 if cut > 80 else 350] + " " + i18n.t("rest_on_screen")
+    return " ".join(re.sub(r"[*_#`|>]", "", text).split())
+
+
+def pieces(text: str) -> list[str]:
+    """Cut a reply at sentence ends: a short first piece starts soon, longer ones follow."""
+    out = []
+    for sentence in re.split(r"(?<=[.!?;:])\s+", text):
+        if out and len(out[-1]) + len(sentence) < (200 if len(out) == 1 else 400):
+            out[-1] += " " + sentence
+        elif sentence:
+            out.append(sentence)
+    return out
 
 
 def is_yes(text: str) -> bool:
@@ -163,17 +168,23 @@ def online_voices(lang: str) -> list[str]:
         return [VOICES[lang][0]]
 
 
-def online_wav(text: str, voice: str):
+def read_wav(data: io.BytesIO) -> tuple[np.ndarray, int]:
+    data.seek(0)
+    with wave.open(data, "rb") as f:
+        return np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).reshape(-1, f.getnchannels()), f.getframerate()
+
+
+def online_wav(text: str, voice: str) -> tuple[np.ndarray, int]:
     """Microsoft online voice (e.g. it-IT-DiegoNeural): the spoken text is sent to Microsoft."""
     import av
     import edge_tts
-    data = io.BytesIO()
+    data, out_wav = io.BytesIO(), io.BytesIO()
     for chunk in edge_tts.Communicate(text, voice, rate=ONLINE_RATE, connect_timeout=5, receive_timeout=15).stream_sync():
         if chunk["type"] == "audio":
             data.write(chunk["data"])
     data.seek(0)
     # the player only reads WAV: convert the received MP3
-    with av.open(data) as mp3, wave.open(str(WAV), "wb") as f:
+    with av.open(data) as mp3, wave.open(out_wav, "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(24000)
@@ -181,15 +192,18 @@ def online_wav(text: str, voice: str):
         for frame in mp3.decode(audio=0):
             for out in resampler.resample(frame):
                 f.writeframes(out.to_ndarray().tobytes())
+    return read_wav(out_wav)
 
 
-def piper_wav(text: str, voice: str):
+def piper_wav(text: str, voice: str) -> tuple[np.ndarray, int]:
     global _piper
     if _piper[0] != voice:
         from piper import PiperVoice
         _piper = (voice, PiperVoice.load(ensure_voice(voice)))
-    with wave.open(str(WAV), "wb") as f:
+    data = io.BytesIO()
+    with wave.open(data, "wb") as f:
         _piper[1].synthesize_wav(text, f)
+    return read_wav(data)
 
 
 class Player:
@@ -199,20 +213,37 @@ class Player:
         self.data, self.rate, self.pos, self.stream, self.paused = None, 0, 0, None, False
         self.lock = threading.RLock()
 
-    def load(self, path):
-        with self.lock, wave.open(str(path), "rb") as f:
+        self.pending = False  # more audio is still being prepared
+        self.loaded = 0  # which reply is loaded
+
+    def load(self, data, rate, pending=False) -> int:
+        with self.lock:
             self.stop()
-            self.rate = f.getframerate()
-            self.data = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).reshape(-1, f.getnchannels())
-            self.pos = 0
+            self.data, self.rate, self.pos, self.pending = data, rate, 0, pending
+            self.loaded += 1
+            return self.loaded
+
+    def append(self, loaded: int, data, rate, pending: bool) -> bool:
+        """Add the next piece of a reply; False if another reply has replaced it."""
+        with self.lock:
+            if loaded != self.loaded:
+                return False
+            if data is not None:
+                if rate != self.rate:  # the fallback voice has another sample rate
+                    at = np.arange(0, len(data), rate / self.rate)
+                    data = np.interp(at, np.arange(len(data)), data[:, 0]).astype(np.int16).reshape(-1, 1)
+                self.data = np.concatenate((self.data, data))
+            self.pending = pending
+            return True
 
     def _feed(self, out, frames, *_):
         import sounddevice as sd
+        more = self.pending  # read before data: the last piece is added before this turns False
         chunk = self.data[self.pos:self.pos + frames]
         out[:len(chunk)] = chunk
-        out[len(chunk):] = 0
+        out[len(chunk):] = 0  # silence while the next piece is not there yet
         self.pos += len(chunk)
-        if self.pos >= len(self.data):
+        if self.pos >= len(self.data) and not more:
             raise sd.CallbackStop
 
     def resume(self):
@@ -251,33 +282,50 @@ class Player:
 player = Player()
 
 
+def synthesize(text: str, voice: str) -> tuple[np.ndarray, int]:
+    with _saying:  # the local voice is not thread safe
+        if not voice.endswith(".onnx"):
+            try:
+                return online_wav(text, voice)
+            except Exception as e:  # offline: fall back to the local voice
+                print(f"Online voice unavailable, using the local one: {e}", file=sys.stderr)
+                voice = VOICES[i18n.lang][1]
+        return piper_wav(text, voice)
+
+
 def say(text: str, voice: str) -> float:
-    """Start reading aloud and return the duration in seconds. A newer call replaces an older one."""
-    text = speakable(text)
-    if not text:
+    """Start reading aloud, preparing the rest while the first piece plays; a newer call replaces an older one.
+    Return the duration of the first piece in seconds (the whole text if it is short), 0 if nothing is said."""
+    parts = pieces(speakable(text))
+    if not parts:
         return 0.0
     hush()
     mine = _ticket
-    with _saying:  # one synthesis at a time: they share the WAV file
-        if mine != _ticket:
-            return 0.0
+    try:
+        data, rate = synthesize(parts[0], voice)
+    except Exception as e:  # no voice at all: the reply stays on screen
+        print(f"No voice available: {e}", file=sys.stderr)
+        return 0.0
+    if mine != _ticket:
+        return 0.0
+    loaded = player.load(data, rate, pending=len(parts) > 1)
+    player.play()
+    if len(parts) > 1:
+        threading.Thread(target=_rest, args=(loaded, parts[1:], voice), daemon=True).start()
+    return len(data) / rate
+
+
+def _rest(loaded: int, parts: list[str], voice: str):
+    # after a hush the rest is still prepared, so that replay has the whole reply
+    for i, part in enumerate(parts):
         try:
-            if voice.endswith(".onnx"):
-                piper_wav(text, voice)
-            else:
-                try:
-                    online_wav(text, voice)
-                except Exception as e:  # offline: fall back to the local voice
-                    print(f"Online voice unavailable, using the local one: {e}", file=sys.stderr)
-                    piper_wav(text, VOICES[i18n.lang][1])
-        except Exception as e:  # no voice at all: the reply stays on screen
-            print(f"No voice available: {e}", file=sys.stderr)
-            return 0.0
-        if mine != _ticket:
-            return 0.0
-        player.load(WAV)
-        player.play()
-        return len(player.data) / player.rate
+            data, rate = synthesize(part, voice)
+        except Exception as e:
+            print(f"Voice stopped halfway: {e}", file=sys.stderr)
+            player.append(loaded, None, 0, False)
+            return
+        if not player.append(loaded, data, rate, i < len(parts) - 1):
+            return
 
 
 def hush():
