@@ -8,6 +8,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import zipfile
@@ -17,12 +18,25 @@ WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
 FROZEN = getattr(sys, "frozen", False)
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 ROOT = Path(__file__).parent.parent
+MARKER = "portable.txt"  # next to Jarvis.exe: everything stays in that folder
+
+
+def is_portable(frozen: bool, exe: str) -> bool:
+    return WINDOWS and frozen and (Path(exe).parent / MARKER).is_file()
+
+
+PORTABLE = is_portable(FROZEN, sys.executable)
 
 
 def data_dir() -> Path:
-    """Where settings, models and voices live: the repo from source, the user's folder when packaged."""
+    """Where settings, models and voices live: the repo from source, the user's folder when packaged,
+    the program's own folder when portable."""
     if not FROZEN:
         return ROOT
+    if PORTABLE:
+        folder = Path(sys.executable).parent / "data"
+        folder.mkdir(exist_ok=True)
+        return folder
     if WINDOWS:
         base = Path(os.environ["APPDATA"])
     elif MAC:
@@ -36,6 +50,18 @@ def data_dir() -> Path:
 DATA = data_dir()
 if FROZEN:
     os.environ["HF_HOME"] = str(DATA / "huggingface")  # must be set before huggingface_hub is imported
+if PORTABLE:
+    (DATA / "temp").mkdir(exist_ok=True)
+    # only for Python: changing TEMP itself would pass it on to every program Jarvis opens
+    tempfile.tempdir = str(DATA / "temp")
+
+
+def claude_env() -> dict[str, str]:
+    """What keeps a portable Claude Code (chats, sign-in, temporary files) inside Jarvis's folder."""
+    if not PORTABLE:
+        return {}
+    temp = str(DATA / "temp")
+    return {"CLAUDE_CONFIG_DIR": str(DATA / "claude-home"), "TEMP": temp, "TMP": temp, "DISABLE_AUTOUPDATER": "1"}
 
 
 CLI_NAME = "claude.exe" if WINDOWS else "claude"
@@ -43,7 +69,9 @@ PRIVATE_CLI = DATA / "claude" / CLI_NAME
 
 
 def user_cli() -> str:
-    """Claude Code already installed on this computer, or an empty string."""
+    """Claude Code already installed on this computer, or an empty string. A portable Jarvis only uses its own."""
+    if PORTABLE:
+        return ""
     folders = [Path(d) for d in os.environ.get("PATH", "").split(os.pathsep) if d and Path(d).is_absolute()]
     folders += [Path.home() / ".local" / "bin"] + ([] if WINDOWS else [Path("/usr/local/bin")])
     for folder in folders:

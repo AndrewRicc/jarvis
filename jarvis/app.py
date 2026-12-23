@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, computer, i18n, system, update
+from . import audio, computer, i18n, system, traces, update
 from .brain import MODEL_NAME, Brain
 from .guard import CONNECTORS_PAGE
 from .system import DATA, FROZEN, MAC, WINDOWS
@@ -25,6 +25,7 @@ DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ct
             "connectors": [], "connectors_read": [], "computer": False}  # autohide: idle seconds, 0 = never
 UPDATE_EVERY = 6 * 3600
 KEYCHAIN = ("jarvis", "anthropic_api_key")
+KEY_FILE = DATA / "api_key.txt"  # portable only: in clear, as the keychain would tie it to one computer
 
 
 def load_settings() -> dict:
@@ -35,12 +36,26 @@ def load_settings() -> dict:
 
 
 def api_key() -> str | None:
+    if system.PORTABLE:
+        return KEY_FILE.read_text("utf-8").strip() or None if KEY_FILE.is_file() else None
     try:
         import keyring
         return keyring.get_password(*KEYCHAIN)
     except Exception as e:  # no keychain on this system
         print(f"Keychain unavailable: {e}", file=sys.stderr)
         return None
+
+
+def store_api_key(key: str):
+    """Save the key, or forget it if empty."""
+    if system.PORTABLE:
+        KEY_FILE.write_text(key, "utf-8") if key else KEY_FILE.unlink(missing_ok=True)
+        return
+    import keyring
+    if key:
+        keyring.set_password(*KEYCHAIN, key)
+    else:
+        keyring.delete_password(*KEYCHAIN)
 
 
 def claude_connected(cli: str) -> bool:
@@ -50,7 +65,7 @@ def claude_connected(cli: str) -> bool:
         return False
     try:
         out = subprocess.run([cli, "auth", "status"], capture_output=True, encoding="utf-8",
-                             timeout=30, creationflags=system.NO_WINDOW)
+                             timeout=30, creationflags=system.NO_WINDOW, env=os.environ | system.claude_env())
         return json.loads(out.stdout).get("loggedIn") is True
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
@@ -62,7 +77,7 @@ def claude_login(cli: str):
     # shortcut: elsewhere it runs without a terminal; if the browser callback fails, use an API key
     flags = subprocess.CREATE_NEW_CONSOLE if WINDOWS else 0
     try:
-        subprocess.run([cli, "auth", "login"], timeout=300, creationflags=flags)
+        subprocess.run([cli, "auth", "login"], timeout=300, creationflags=flags, env=os.environ | system.claude_env())
     except (OSError, subprocess.TimeoutExpired) as e:
         print(f"Sign-in failed: {e}", file=sys.stderr)
 
@@ -674,8 +689,7 @@ class Api:
 
     def claude_login(self):
         try:
-            import keyring
-            keyring.delete_password(*KEYCHAIN)  # a stored key would take precedence over the sign-in
+            store_api_key("")  # a stored key would take precedence over the sign-in
         except Exception:
             pass
         claude_login(self._j.cli())
@@ -687,8 +701,7 @@ class Api:
         if not key.startswith("sk-ant-"):
             return False
         try:
-            import keyring
-            keyring.set_password(*KEYCHAIN, key)
+            store_api_key(key)
         except Exception as e:
             print(f"Keychain unavailable: {e}", file=sys.stderr)
             return False
@@ -728,6 +741,7 @@ def main():
     system.hide_child_consoles()
     if WINDOWS:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    traces.clean()  # left by a session that did not close normally
     os.chdir(Path.home())
     import webview
     jarvis = Jarvis()
@@ -737,6 +751,12 @@ def main():
     jarvis.view.events.closing += jarvis.on_closing
     webview.start(jarvis.start, gui="qt" if not (WINDOWS or MAC) else None,
                   storage_path=str(DATA / "webview") if FROZEN else None)
+    if system.PORTABLE:
+        try:  # Claude Code holds its logs open until it ends
+            asyncio.run_coroutine_threadsafe(jarvis.brain.disconnect(), jarvis.loop).result(10)
+        except Exception as e:
+            print(f"Claude Code did not close: {e}", file=sys.stderr)
+        traces.clean()
 
 
 if __name__ == "__main__":

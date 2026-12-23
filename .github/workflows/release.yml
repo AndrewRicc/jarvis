@@ -43,6 +43,7 @@ jobs:
           if ($p.ExitCode) { throw "self-check failed" }
           choco install innosetup --no-progress -y
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$env:VERSION" packaging\windows.iss
+          python packaging/portable.py "$env:VERSION"
       - name: macOS disk image
         if: runner.os == 'macOS'
         run: |
@@ -61,6 +62,7 @@ jobs:
           name: jarvis-${{ runner.os }}
           path: |
             dist/*.exe
+            dist/*.zip
             dist/*.dmg
             dist/*.deb
             dist/*.tar.gz

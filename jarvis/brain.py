@@ -9,9 +9,9 @@ from pathlib import Path
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher,
                               ResultMessage, TextBlock, ToolUseBlock, create_sdk_mcp_server, tool)
 
-from . import i18n
+from . import i18n, traces
 from .guard import check, connector, slug
-from .system import WINDOWS, open_path
+from .system import WINDOWS, claude_env, open_path
 
 PROMPT = Path(__file__).with_name("prompt.md")
 
@@ -241,12 +241,13 @@ class Brain:
             strict_mcp_config=not (on or listing),
             disallowed_tools=[f"mcp__{slug(n)}" for n in self.known if n not in on],
             resume=None if listing else self.session,
+            session_id=None if self.session and not listing else traces.new_session(),
             mcp_servers=self.servers(),
             hooks={"PreToolUse": [HookMatcher(hooks=[make_hook(self.confirm, self.plan, self.permissions, self.screen,
                                                               lambda: bool(self.computer()))], timeout=90)],
                    "PostToolUse": [HookMatcher(hooks=[self.acted])],
                    "PostToolUseFailure": [HookMatcher(hooks=[self.acted])]},
-            env={"ENABLE_TOOL_SEARCH": "false", **({"ANTHROPIC_API_KEY": key} if key else {})},  # no tool search: open and plan are there at once
+            env={**claude_env(), "ENABLE_TOOL_SEARCH": "false", **({"ANTHROPIC_API_KEY": key} if key else {})},  # no tool search: open and plan are there at once
             cwd=str(Path.home()),
             cli_path=self.cli() or None,
             model=self.model() or None,
@@ -255,7 +256,9 @@ class Brain:
     def servers(self) -> dict:
         found = {"jarvis": create_sdk_mcp_server("jarvis", tools=[open_target, self.plan_tool, self.model_tool, self.computer_tool])}
         exe = self.computer()
-        if exe:  # it has model providers of its own: give it no key of ours
+        if exe:
+            traces.before_deskdive()
+            # it has model providers of its own: give it no key of ours
             found["deskdive"] = {"type": "stdio", "command": str(exe), "args": ["mcp"], "env": {"ANTHROPIC_API_KEY": ""}}
         return found
 

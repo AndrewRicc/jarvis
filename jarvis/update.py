@@ -11,8 +11,8 @@ PAGE = f"https://github.com/{REPO}/releases/latest"
 FOLDER = system.DATA / "updates"
 VERSION_FILE = Path(__file__).with_name("version.txt")  # written by the packaging, absent from source
 VERSION = VERSION_FILE.read_text("utf-8").strip() if VERSION_FILE.is_file() else "0.0.0"
-# only the installed Windows app can replace itself; elsewhere the download page is opened
-CAN_APPLY = system.WINDOWS and system.FROZEN
+# only the installed Windows app can replace itself; elsewhere, portable included, the download page is opened
+CAN_APPLY = system.WINDOWS and system.FROZEN and not system.PORTABLE
 
 
 def numbers(version: str) -> tuple:

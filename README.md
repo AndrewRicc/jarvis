@@ -11,6 +11,7 @@ Download the package for your system from the [releases page](https://github.com
 | System | File | Notes |
 |---|---|---|
 | Windows 10/11 | `…-windows-setup.exe` | Unsigned: SmartScreen asks you to choose "More info" > "Run anyway" |
+| Windows 10/11, portable | `…-windows-portable.zip` | No installation: extract it and run `Jarvis.exe` |
 | Debian/Ubuntu | `…-linux-amd64.deb` | A `.tar.gz` is also provided. The global hotkey needs X11 |
 
 On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads what is missing, including the speech model (about 500 MB).
@@ -18,6 +19,23 @@ On first launch Jarvis asks, out loud, for language, look, voice, microphone and
 Setup uses the Claude Code already on your computer or downloads a private copy. You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
 Uninstalling on Windows also removes everything Jarvis downloaded or saved. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
+
+### Portable version
+
+Extract the zip to a folder you can write to (not `Program Files`), also on a USB drive. `portable.txt`, next to `Jarvis.exe`, is what makes it portable: do not delete it. Settings, models, voices, chats, the Claude sign-in and a private Claude Code all stay in the `data` folder. The Claude Code installed on the computer is not used.
+
+- **Keep the folder to yourself**: `data` holds your Claude sign-in or API key, not encrypted.
+- To update, extract the new zip over the old folder; `data` is kept. To uninstall, quit Jarvis and delete the folder.
+- Close the installed Jarvis first: only one can run at a time.
+- Some files cannot be kept in the folder for technical reasons:
+
+| What | Where | Removed |
+|---|---|---|
+| Claude Code's logs of connectors and computer control | `%LOCALAPPDATA%\claude-cli-nodejs\Cache` | By Jarvis, at startup and on exit; those of your own Claude Code are kept |
+| State of computer control (DeskDive) | `%USERPROFILE%\.config\deskdive` | By Jarvis, at startup and on exit, unless it was there before |
+| Windows' own records of programs that ran (tray icon, program name, Prefetch) | Registry, `C:\Windows\Prefetch` | No: they hold no chats or credentials |
+
+If Jarvis crashed or was killed, open it and quit it once more before deleting the folder. Files you ask Jarvis to create elsewhere are yours and stay.
 
 ## Run from source
 
@@ -45,7 +63,7 @@ Start at boot from source (Windows): `.\install-startup.ps1` (`-Remove` to undo)
 
 ## Configuration
 
-`settings.json` is in the repo folder when run from source, otherwise in `%APPDATA%\Jarvis`, `~/Library/Application Support/Jarvis` or `~/.config/Jarvis`. Everything except the hotkey (`ctrl+alt+j`, `f9`, …) can be changed from the app.
+`settings.json` is in the repo folder when run from source, in `data` in the portable version, otherwise in `%APPDATA%\Jarvis`, `~/Library/Application Support/Jarvis` or `~/.config/Jarvis`. Everything except the hotkey (`ctrl+alt+j`, `f9`, …) can be changed from the app.
 
 Online voices send the spoken replies to Microsoft; offline, or with "Local voice", speech is made on your computer.
 
@@ -59,7 +77,7 @@ Settings > Computer lets Jarvis see the screen and use mouse and keyboard throug
 
 ## Updates
 
-Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. On Windows it downloads the new installer (automatically, or when you ask), checks its checksum and applies it with a restart. On other systems it opens the download page.
+Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. On Windows it downloads the new installer (automatically, or when you ask), checks its checksum and applies it with a restart. On other systems, and in the portable version, it opens the download page.
 
 ## Safety
 
@@ -73,4 +91,4 @@ Jarvis compares its version with the tag of the latest GitHub release, at startu
 
 ## Building the installers
 
-Push a `v1.2.3` tag: [the workflow](.github/workflows/release.yml) tests, builds the Windows and Linux packages and publishes a release. Locally: `pyinstaller packaging/jarvis.spec`, then `packaging/windows.iss` or `packaging/linux.sh`.
+Push a `v1.2.3` tag: [the workflow](.github/workflows/release.yml) tests, builds the Windows and Linux packages and publishes a release. Locally: `pyinstaller packaging/jarvis.spec`, then `packaging/windows.iss`, `python packaging/portable.py 1.2.3` or `packaging/linux.sh`.
