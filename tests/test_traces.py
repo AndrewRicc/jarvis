@@ -13,7 +13,8 @@ class Traces(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for p in (patch.object(system, "PORTABLE", True), patch.object(traces, "SESSIONS", self.root / "s.txt"),
+        for p in (patch.object(system, "PORTABLE", True), patch.object(traces, "ON", True),
+                  patch.object(traces, "SESSIONS", self.root / "s.txt"),
                   patch.object(traces, "DESKDIVE", self.root / "d.txt"),
                   patch.object(Path, "home", return_value=self.root / "home"),
                   patch.dict(os.environ, {"LOCALAPPDATA": str(self.root / "local")})):
@@ -50,8 +51,29 @@ class Traces(unittest.TestCase):
         traces.clean()
         self.assertTrue(traces.deskdive_folder().exists())
 
-    def test_nothing_happens_when_not_portable(self):
+    def test_removal_deletes_only_the_chats_of_jarvis(self):
+        mine, home = traces.new_session(), self.root / "claude"
+        for name in (mine, "someone-else"):
+            for path in (home / "projects" / "p" / f"{name}.jsonl", home / "file-history" / name / "x"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+        self.assertEqual(traces.clean(), [])
+        self.assertTrue((home / "projects" / "p" / f"{mine}.jsonl").exists())  # not at every exit
+        traces.add(traces.SESSIONS, "")  # a damaged list must not match everything
+        self.assertEqual(traces.clean(home), [])
+        self.assertEqual(sorted(p.name for p in home.glob("*/*")), ["p", "someone-else"])
+        self.assertEqual(os.listdir(home / "projects" / "p"), ["someone-else.jsonl"])
+
+    def test_uninstalling_keeps_a_deskdive_set_up_later(self):
         with patch.object(system, "PORTABLE", False):
+            traces.before_deskdive()
+            (traces.deskdive_folder() / "telemetry").mkdir(parents=True)
+            (traces.deskdive_folder() / "config.toml").touch()
+            traces.clean()
+        self.assertEqual(os.listdir(traces.deskdive_folder()), ["config.toml"])
+
+    def test_nothing_happens_from_source(self):
+        with patch.object(traces, "ON", False):
             self.assertIsNone(traces.new_session())
             traces.before_deskdive()
             traces.clean()

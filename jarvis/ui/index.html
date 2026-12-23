@@ -197,6 +197,7 @@ body:not(.history) #latest{translate:0 10px}
 <p data-i18n="memory_note"></p>
 <button id="new" data-i18n="new_conversation"></button>
 <button id="rerun" data-i18n="run_setup"></button>
+<div id="removal" hidden><p data-i18n="rm_note"></p><button id="remove" data-i18n="rm_button"></button></div>
 </section>
 </div>
 <div id="setup"><h1 id="question" aria-live="polite"></h1><div id="choices"></div><div id="nav"></div></div>
@@ -318,6 +319,7 @@ const ui = {
   },
   window(close, after) { $('closing').value = close; $('autohide').value = after; },
   model(name) { chosenModel = name; },
+  removable(yes) { $('removal').hidden = !yes; },
   updatePrefs(mode, version, apply) { $('upmode').value = mode; installs = apply; appVersion = version; },
   update(u) { lastUpdate = u; showUpdate(); },
   progress(label, done, total) {
@@ -479,6 +481,7 @@ for (const tab of $('menu').children) tab.onclick = () => {
 $('device').onchange = () => api().set_mic($('device').value);
 $('new').onclick = () => { api().reset(); view(''); };
 $('rerun').onclick = () => api().run_setup();
+$('remove').onclick = () => api().remove();
 $('close').onclick = () => api().close();
 $('closing').onchange = () => api().set_close($('closing').value);
 $('autohide').onchange = () => api().set_autohide($('autohide').value);

@@ -154,5 +154,12 @@
  "computer_on": "Jarvis può controllare il computer",
  "computer_unavailable": "Non disponibile per questo computer.",
  "g_computer": "usare mouse, tastiera e schermo per questa richiesta (fino alla fine, senza altre domande)",
- "computer_running": "Sto controllando il computer. Prema {key} per fermarmi."
+ "computer_running": "Sto controllando il computer. Prema {key} per fermarmi.",
+ "rm_button": "Rimuovi Jarvis",
+ "rm_note": "Elimina questo Jarvis portable con le chat e l'accesso, e ciò che ha lasciato su questo computer.",
+ "rm_confirm": "Rimuovere Jarvis da questo computer?\n\nVerranno eliminati impostazioni, chat, voci, modelli e accesso a Claude in:\n{folder}\n\ne ciò che Jarvis ha lasciato altrove su questo computer. Il suo Claude Code e i file che Jarvis ha creato per lei non vengono toccati. L'operazione non si può annullare.",
+ "rm_prefetch": "Eliminare anche la registrazione di avvio di Jarvis in Windows (Prefetch)?\n\nNon contiene chat né credenziali. Windows chiederà un amministratore.",
+ "rm_running": "Jarvis è ancora aperto. Lo chiuda e riprovi.",
+ "rm_done": "Fatto. Premendo OK viene eliminata anche la cartella di Jarvis.\n\nWindows può conservare nome e orari dei programmi avviati nei propri registri protetti.",
+ "rm_left": "Non è stato possibile eliminare:"
 }

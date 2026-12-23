@@ -9,9 +9,8 @@ NOTE = """This file makes Jarvis portable: settings, chats, models and sign-in s
 "data" holds your chats, in clear, and your Claude credentials, encrypted while Jarvis is closed: do not share it.
 On another computer or Windows account you will have to sign in again.
 
-To remove Jarvis: quit it (tray icon > quit), then delete this folder. On exit it also deletes what had to be written
-elsewhere: its logs in %LOCALAPPDATA%\\claude-cli-nodejs and, if you used computer control, %USERPROFILE%\\.config\\deskdive.
-If it crashed, open it and quit it once more first. Windows keeps its own records of programs that ran (registry, Prefetch).
+To remove Jarvis: open "Remove Jarvis.cmd", or use the button in Settings > Conversation. It deletes this folder and what
+Jarvis left elsewhere on this computer. Files of yours in this folder are kept.
 """
 
 if __name__ == "__main__":
@@ -24,4 +23,5 @@ if __name__ == "__main__":
             if path.is_file() and inside.parts[0] != "data":  # never anyone's data
                 z.write(path, Path("Jarvis") / inside)
         z.writestr("Jarvis/portable.txt", NOTE)
+        z.writestr("Jarvis/Remove Jarvis.cmd", '@start "" "%~dp0Jarvis.exe" --remove\r\n')
     print(target)

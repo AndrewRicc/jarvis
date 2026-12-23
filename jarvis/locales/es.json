@@ -152,5 +152,12 @@
  "computer_on": "Jarvis puede controlar el ordenador",
  "computer_unavailable": "No disponible para este ordenador.",
  "g_computer": "usar ratón, teclado y pantalla para esta petición (hasta el final, sin más preguntas)",
- "computer_running": "Estoy controlando el ordenador. Pulse {key} para detenerme."
+ "computer_running": "Estoy controlando el ordenador. Pulse {key} para detenerme.",
+ "rm_button": "Eliminar Jarvis",
+ "rm_note": "Elimina este Jarvis portátil con sus chats y su sesión, y lo que ha dejado en este ordenador.",
+ "rm_confirm": "¿Eliminar Jarvis de este ordenador?\n\nSe borrarán los ajustes, chats, voces, modelos y la sesión de Claude en:\n{folder}\n\ny lo que Jarvis ha dejado en otros lugares de este ordenador. Su propio Claude Code y los archivos que Jarvis creó para usted no se tocan. No se puede deshacer.",
+ "rm_prefetch": "¿Borrar también el registro de inicio de Jarvis en Windows (Prefetch)?\n\nNo contiene chats ni credenciales. Windows pedirá un administrador.",
+ "rm_running": "Jarvis sigue abierto. Ciérrelo e inténtelo de nuevo.",
+ "rm_done": "Listo. Al pulsar Aceptar se borra también la carpeta de Jarvis.\n\nWindows puede conservar el nombre y las horas de los programas ejecutados en sus registros protegidos.",
+ "rm_left": "No se ha podido borrar:"
 }

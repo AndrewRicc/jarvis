@@ -18,7 +18,7 @@ On first launch Jarvis asks, out loud, for language, look, voice, microphone and
 
 Setup uses the Claude Code already on your computer or downloads a private copy. You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
-Uninstalling on Windows also removes everything Jarvis downloaded or saved. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
+Uninstalling on Windows also removes everything Jarvis downloaded or saved, its chats, its logs and the notes Windows keeps about it for your user. Chats from versions before this one cannot be told from those of your own Claude Code, so they stay in `~/.claude`. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
 
 ### Portable version
 
@@ -26,7 +26,7 @@ Extract the zip to a folder you can write to (not `Program Files`), also on a US
 
 - **Credentials**: the API key, and the Claude sign-in while Jarvis is closed, are encrypted for your Windows account (DPAPI). On another computer you sign in again. While Jarvis is open, or after a crash, the sign-in is in clear, as Claude Code itself keeps it.
 - **Chats are not encrypted**: do not share `data`. On an internal NTFS drive the chats and the sign-in can be read only by your Windows account and by administrators; on external drives by anyone who has the drive.
-- To update, extract the new zip over the old folder; `data` is kept. To uninstall, quit Jarvis and delete the folder.
+- To update, extract the new zip over the old folder; `data` is kept. To remove Jarvis, open `Remove Jarvis.cmd` or use the button in Settings > Conversation: it signs out, deletes what is listed below and then the folder, keeping any file of yours in it.
 - Close the installed Jarvis first: only one can run at a time.
 - Some files cannot be kept in the folder for technical reasons:
 
@@ -34,9 +34,11 @@ Extract the zip to a folder you can write to (not `Program Files`), also on a US
 |---|---|---|
 | Claude Code's logs of connectors and computer control | `%LOCALAPPDATA%\claude-cli-nodejs\Cache` | By Jarvis, at startup and on exit; those of your own Claude Code are kept |
 | State of computer control (DeskDive) | `%USERPROFILE%\.config\deskdive` | By Jarvis, at startup and on exit, unless it was there before |
-| Windows' own records of programs that ran (tray icon, program name, Prefetch) | Registry, `C:\Windows\Prefetch` | No: they hold no chats or credentials |
+| Windows' notes about the programs you ran (tray icon, name, compatibility), crash reports | Your user's registry, `%LOCALAPPDATA%` | By `Remove Jarvis` |
+| Prefetch | `C:\Windows\Prefetch` | By `Remove Jarvis`, if you agree: it needs an administrator |
+| Protected system records (Amcache, BAM, SRUM, event log) | Windows | No: names and times of programs, no chats or credentials |
 
-If Jarvis crashed or was killed, open it and quit it once more before deleting the folder. Files you ask Jarvis to create elsewhere are yours and stay.
+Files you ask Jarvis to create elsewhere are yours and stay.
 
 ## Run from source
 

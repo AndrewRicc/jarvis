@@ -190,6 +190,16 @@ def single_instance() -> bool:
     return True
 
 
+def is_running() -> bool:
+    """Whether a Jarvis holds the single instance (Windows)."""
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    handle = kernel32.OpenMutexW(0x100000, False, "JarvisAI")
+    if handle:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+    return bool(handle)
+
+
 def _show_event():
     kernel32 = ctypes.windll.kernel32
     kernel32.CreateEventW.restype = ctypes.c_void_p

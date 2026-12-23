@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, computer, i18n, protect, system, traces, update
+from . import audio, computer, i18n, protect, remove, system, traces, update
 from .brain import MODEL_NAME, Brain
 from .guard import CONNECTORS_PAGE
 from .system import DATA, FROZEN, MAC, WINDOWS
@@ -384,6 +384,7 @@ class Jarvis:
         self.js("look", self.settings["style"], self.settings["color"])
         self.js("window", self.settings["close"], self.settings["autohide"])
         self.js("model", self.settings["model"])
+        self.js("removable", system.PORTABLE)
         self.js("updatePrefs", self.settings["updates"], update.VERSION, update.CAN_APPLY)
         self.push_update()
 
@@ -722,6 +723,11 @@ class Api:
     def run_setup(self):
         self._j.run_setup()
 
+    def remove(self):
+        if system.PORTABLE and not self._j.brain.granted and remove.confirm():
+            remove.start()
+            self._j.quit()
+
     def finish_setup(self):
         j = self._j
         j.save(setup_done=True)
@@ -734,6 +740,11 @@ class Api:
 def main():
     if sys.stderr is None:  # windowed build: keep a log, some libraries need a stream
         sys.stdout = sys.stderr = open(DATA / "jarvis.log", "w", encoding="utf-8", buffering=1)
+    if WINDOWS and FROZEN and "--remove-traces" in sys.argv:
+        return remove.installed()
+    if system.PORTABLE and "--remove" in sys.argv:
+        i18n.use(load_settings()["language"])
+        return remove.portable("--confirmed" in sys.argv)
     if not system.single_instance():
         return
     system.hide_child_consoles()
@@ -741,7 +752,7 @@ def main():
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     if system.PORTABLE:
         protect.open_up()
-    traces.clean()  # left by a session that did not close normally
+        traces.clean()  # left by a session that did not close normally
     os.chdir(Path.home())
     import webview
     jarvis = Jarvis()

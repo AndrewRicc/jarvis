@@ -59,6 +59,8 @@ end;
 [UninstallRun]
 ; a running Jarvis would keep its files locked
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM Jarvis.exe"; Flags: runhidden; RunOnceId: "stop"
+; logs, chats and Windows records that belong to Jarvis but are outside its folders (jarvis/remove.py)
+Filename: "{app}\Jarvis.exe"; Parameters: "--remove-traces"; Flags: runhidden; RunOnceId: "traces"
 ; the API key, if one was saved in Windows Credential Manager
 Filename: "{sys}\cmdkey.exe"; Parameters: "/delete:{#Name}"; Flags: runhidden; RunOnceId: "key"
 
