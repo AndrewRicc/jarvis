@@ -56,12 +56,10 @@ if PORTABLE:
     tempfile.tempdir = str(DATA / "temp")
 
 
-own_home = PORTABLE  # set by the app: chats and sign-in in Jarvis's folder instead of ~/.claude
-
-
 def claude_env() -> dict[str, str]:
-    """What keeps Claude Code (chats, sign-in and, if portable, temporary files) inside Jarvis's folder."""
-    env = {"CLAUDE_CONFIG_DIR": str(DATA / "claude-home"), "DISABLE_AUTOUPDATER": "1"} if own_home else {}
+    """Keeps chats, sign-in, plugins and, if portable, temporary files in Jarvis's folder, whichever Claude Code runs.
+    The user's own one is only borrowed as a program: nothing in ~/.claude is read or changed, nor is it updated."""
+    env = {"CLAUDE_CONFIG_DIR": str(DATA / "claude-home"), "DISABLE_AUTOUPDATER": "1"}
     if PORTABLE:
         env["TEMP"] = env["TMP"] = str(DATA / "temp")
     return env

@@ -1,8 +1,9 @@
-"""Portable only: keeps the credentials in the folder unreadable to others.
+"""Windows: keeps the credentials in Jarvis's folder unreadable to others.
 
-The API key, and the Claude sign-in while Jarvis is closed, are encrypted with DPAPI: only this Windows account can
-decrypt them, so on another computer you sign in again. Claude Code needs its sign-in in clear while it runs: the
-folders holding it and the chats are then open to this Windows account only, if the drive allows it.
+The Claude sign-in while Jarvis is closed and, if portable, the API key (otherwise in the Credential Manager) are
+encrypted with DPAPI: only this Windows account can decrypt them, so on another computer you sign in again. Claude Code
+needs its sign-in in clear while it runs: the folders holding it and the chats are then open to this Windows account
+only, if the drive allows it.
 """
 import ctypes
 import os
@@ -136,5 +137,5 @@ def restrict(*folders: Path) -> bool:
 
 
 def open_up():
-    restrict(CLAUDE_HOME, system.DATA / "temp")
+    restrict(CLAUDE_HOME, *([system.DATA / "temp"] if system.PORTABLE else []))
     unlock()

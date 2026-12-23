@@ -237,7 +237,6 @@ class Brain:
             system_prompt={"type": "preset", "preset": "claude_code", "append": system_prompt()},
             setting_sources=[],  # no personal settings, plugins or CLAUDE.md
             # account connectors only if the user switched some on; the hook refuses the others
-            # shortcut: MCP servers of the user's own Claude Code are then loaded too (and refused)
             strict_mcp_config=not (on or listing),
             disallowed_tools=[f"mcp__{slug(n)}" for n in self.known if n not in on],
             resume=None if listing else self.session,

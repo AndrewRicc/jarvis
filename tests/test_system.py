@@ -1,10 +1,10 @@
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from jarvis import app, system
+from jarvis.brain import Brain
 from jarvis.system import pick_wheel
 
 FILES = [{"filename": f"claude_agent_sdk-1-py3-none-{tag}"} for tag in
@@ -29,29 +29,24 @@ class System(unittest.TestCase):
             self.assertTrue(system.is_portable(True, exe))
             self.assertFalse(system.is_portable(False, exe))
 
-    def test_portable_claude_stays_in_the_folder(self):
-        self.assertEqual(system.claude_env(), {})
-        with patch.object(system, "PORTABLE", True), patch.object(system, "own_home", True):
-            env = system.claude_env()
-            for name in ("CLAUDE_CONFIG_DIR", "TEMP", "TMP"):
-                self.assertTrue(Path(env[name]).is_relative_to(system.DATA), name)
+    def test_claude_never_uses_the_home_of_the_user(self):
+        for portable in (False, True):
+            with patch.object(system, "PORTABLE", portable):
+                env = system.claude_env()
+            self.assertTrue(Path(env["CLAUDE_CONFIG_DIR"]).is_relative_to(system.DATA))
+            self.assertEqual(env["DISABLE_AUTOUPDATER"], "1")
+            # an installed Jarvis uses the normal temporary folder
+            self.assertEqual([Path(env[n]).is_relative_to(system.DATA) for n in ("TEMP", "TMP") if n in env], [True] * 2 * portable)
 
-    def test_installed_private_claude_has_its_own_home(self):
-        with patch.object(system, "own_home", True):
-            env = system.claude_env()
-        self.assertTrue(Path(env["CLAUDE_CONFIG_DIR"]).is_relative_to(system.DATA))
-        self.assertNotIn("TEMP", env)
-
-    def test_choosing_claude_decides_where_it_keeps_its_data(self):
-        saved = {}
-        jarvis = SimpleNamespace(cli=lambda: "private.exe", save=saved.update, loop=None,
-                                 brain=SimpleNamespace(reset=lambda: None))
-        with patch.object(system, "own_home", False), patch.object(system, "user_cli", return_value="system.exe"), \
-                patch.object(app.asyncio, "run_coroutine_threadsafe"):
-            for choice, portable, own in (("private", False, True), ("system", False, False), ("system", True, True)):
-                with patch.object(system, "PORTABLE", portable):
-                    self.assertEqual(app.Api(jarvis).set_claude(choice), "")
-                self.assertEqual((saved["claude"], system.own_home), (choice, own))
+    def test_every_start_of_claude_gets_that_home(self):
+        home = system.claude_env()["CLAUDE_CONFIG_DIR"]
+        with patch.object(app, "api_key", return_value=None), patch.dict(app.os.environ), \
+                patch.object(app.subprocess, "run", side_effect=OSError) as run:
+            app.os.environ.pop("ANTHROPIC_API_KEY", None)
+            app.claude_connected("claude.exe")
+            app.claude_login("claude.exe")
+        self.assertEqual([c.kwargs["env"]["CLAUDE_CONFIG_DIR"] for c in run.call_args_list], [home, home])
+        self.assertEqual(Brain(None, None).options().env["CLAUDE_CONFIG_DIR"], home)
 
 
 if __name__ == "__main__":

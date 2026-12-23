@@ -82,10 +82,10 @@ def crash_reports() -> list[str]:
     return left
 
 
-def everything(chats: Path) -> list[str]:
+def everything() -> list[str]:
     """All that is outside the folder. Returns what could not be deleted."""
     left = []
-    for step in (lambda: traces.clean(chats), lambda: registry(FOLDER), crash_reports):
+    for step in (traces.clean, lambda: registry(FOLDER), crash_reports):
         try:
             left += step() or []
         except Exception as e:  # one failure must not stop the others
@@ -165,7 +165,7 @@ def portable(confirmed: bool):
         return
     protect.unlock()
     sign_out()
-    left = everything(protect.CLAUDE_HOME)
+    left = everything()
     if ask(t("rm_prefetch"), 4) and not prefetch():
         left.append(r"C:\Windows\Prefetch\JARVIS.EXE-*.pf")
     ask(t("rm_done") + ("\n\n" + t("rm_left") + "\n" + "\n".join(left) if left else ""))
@@ -183,8 +183,8 @@ def saved_key():
 
 
 def installed():
-    """Silent, for the uninstaller. Chats are in the user's ~/.claude, among those of their own Claude Code."""
-    for problem in everything(Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")):
+    """Silent, for the uninstaller, which then deletes settings, chats and sign-in with Jarvis's data folder."""
+    for problem in everything():
         print(f"Not deleted: {problem}", file=sys.stderr)
     try:
         saved_key()

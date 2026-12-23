@@ -51,19 +51,6 @@ class Traces(unittest.TestCase):
         traces.clean()
         self.assertTrue(traces.deskdive_folder().exists())
 
-    def test_removal_deletes_only_the_chats_of_jarvis(self):
-        mine, home = traces.new_session(), self.root / "claude"
-        for name in (mine, "someone-else"):
-            for path in (home / "projects" / "p" / f"{name}.jsonl", home / "file-history" / name / "x"):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
-        self.assertEqual(traces.clean(), [])
-        self.assertTrue((home / "projects" / "p" / f"{mine}.jsonl").exists())  # not at every exit
-        traces.add(traces.SESSIONS, "")  # a damaged list must not match everything
-        self.assertEqual(traces.clean(home), [])
-        self.assertEqual(sorted(p.name for p in home.glob("*/*")), ["p", "someone-else"])
-        self.assertEqual(os.listdir(home / "projects" / "p"), ["someone-else.jsonl"])
-
     def test_uninstalling_keeps_a_deskdive_set_up_later(self):
         with patch.object(system, "PORTABLE", False):
             traces.before_deskdive()

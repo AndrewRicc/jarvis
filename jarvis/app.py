@@ -20,7 +20,7 @@ from .system import DATA, FROZEN, MAC, WINDOWS
 SETTINGS = DATA / "settings.json"
 DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
             "voice": "", "microphone": "", "setup_done": False,
-            "claude": "", "claude_home": False, "close": "tray",
+            "claude": "", "close": "tray",
             "autohide": 0, "model": "", "updates": "auto",
             "connectors": [], "connectors_read": [], "computer": False}  # autohide: idle seconds, 0 = never
 UPDATE_EVERY = 6 * 3600
@@ -161,7 +161,6 @@ class Jarvis:
     def __init__(self):
         self.settings = load_settings()
         i18n.use(self.settings["language"])
-        system.own_home = system.PORTABLE or self.settings["claude_home"]
         self.in_setup = not self.settings["setup_done"]
         self.services = False
         self.state = "idle"
@@ -673,17 +672,15 @@ class Api:
         return lambda done, total: self._j.js("progress", label, done, total)
 
     def set_claude(self, choice):
-        """Use the Claude Code of this computer, or a private copy with chats and sign-in of its own.
-        Portable: these stay in the folder with either. Returns an error message, or an empty string."""
+        """Which program to run: the Claude Code of this computer, or a private copy. Chats and sign-in are Jarvis's own
+        with either. Returns an error message, or an empty string."""
         choice = "system" if choice == "system" else "private"
         try:
             if choice == "private" and self._j.cli() in ("", system.user_cli()):
                 system.download_cli(self._progress("Claude Code"))
         except Exception as e:
             return str(e)[:200]
-        # a private copy chosen before this option existed keeps using ~/.claude until chosen again
-        self._j.save(claude=choice, claude_home=choice == "private")
-        system.own_home = system.PORTABLE or choice == "private"
+        self._j.save(claude=choice)
         asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
         return ""
 
@@ -754,7 +751,7 @@ def main():
     system.hide_child_consoles()
     if WINDOWS:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-    if system.PORTABLE:
+    if WINDOWS:
         protect.open_up()
         traces.clean()  # left by a session that did not close normally
     os.chdir(Path.home())
@@ -766,7 +763,7 @@ def main():
     jarvis.view.events.closing += jarvis.on_closing
     webview.start(jarvis.start, gui="qt" if not (WINDOWS or MAC) else None,
                   storage_path=str(DATA / "webview") if FROZEN else None)
-    if system.PORTABLE:
+    if WINDOWS:
         try:  # Claude Code holds its logs open until it ends
             asyncio.run_coroutine_threadsafe(jarvis.brain.disconnect(), jarvis.loop).result(10)
         except Exception as e:
