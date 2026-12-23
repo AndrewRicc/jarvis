@@ -6,7 +6,8 @@ from pathlib import Path
 root = Path(__file__).parent.parent
 source = root / "dist" / "Jarvis"
 NOTE = """This file makes Jarvis portable: settings, chats, models and sign-in stay in the "data" folder. Do not delete it.
-"data" holds your Claude sign-in, not encrypted: do not share it.
+"data" holds your chats, in clear, and your Claude credentials, encrypted while Jarvis is closed: do not share it.
+On another computer or Windows account you will have to sign in again.
 
 To remove Jarvis: quit it (tray icon > quit), then delete this folder. On exit it also deletes what had to be written
 elsewhere: its logs in %LOCALAPPDATA%\\claude-cli-nodejs and, if you used computer control, %USERPROFILE%\\.config\\deskdive.

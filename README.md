@@ -24,7 +24,8 @@ Uninstalling on Windows also removes everything Jarvis downloaded or saved. Your
 
 Extract the zip to a folder you can write to (not `Program Files`), also on a USB drive. `portable.txt`, next to `Jarvis.exe`, is what makes it portable: do not delete it. Settings, models, voices, chats, the Claude sign-in and a private Claude Code all stay in the `data` folder. The Claude Code installed on the computer is not used.
 
-- **Keep the folder to yourself**: `data` holds your Claude sign-in or API key, not encrypted.
+- **Credentials**: the API key, and the Claude sign-in while Jarvis is closed, are encrypted for your Windows account (DPAPI). On another computer you sign in again. While Jarvis is open, or after a crash, the sign-in is in clear, as Claude Code itself keeps it.
+- **Chats are not encrypted**: do not share `data`. On an internal NTFS drive the chats and the sign-in can be read only by your Windows account and by administrators; on external drives by anyone who has the drive.
 - To update, extract the new zip over the old folder; `data` is kept. To uninstall, quit Jarvis and delete the folder.
 - Close the installed Jarvis first: only one can run at a time.
 - Some files cannot be kept in the folder for technical reasons:

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, computer, i18n, system, traces, update
+from . import audio, computer, i18n, protect, system, traces, update
 from .brain import MODEL_NAME, Brain
 from .guard import CONNECTORS_PAGE
 from .system import DATA, FROZEN, MAC, WINDOWS
@@ -25,7 +25,6 @@ DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ct
             "connectors": [], "connectors_read": [], "computer": False}  # autohide: idle seconds, 0 = never
 UPDATE_EVERY = 6 * 3600
 KEYCHAIN = ("jarvis", "anthropic_api_key")
-KEY_FILE = DATA / "api_key.txt"  # portable only: in clear, as the keychain would tie it to one computer
 
 
 def load_settings() -> dict:
@@ -37,7 +36,7 @@ def load_settings() -> dict:
 
 def api_key() -> str | None:
     if system.PORTABLE:
-        return KEY_FILE.read_text("utf-8").strip() or None if KEY_FILE.is_file() else None
+        return protect.read_key()
     try:
         import keyring
         return keyring.get_password(*KEYCHAIN)
@@ -49,8 +48,7 @@ def api_key() -> str | None:
 def store_api_key(key: str):
     """Save the key, or forget it if empty."""
     if system.PORTABLE:
-        KEY_FILE.write_text(key, "utf-8") if key else KEY_FILE.unlink(missing_ok=True)
-        return
+        return protect.store_key(key)
     import keyring
     if key:
         keyring.set_password(*KEYCHAIN, key)
@@ -741,6 +739,8 @@ def main():
     system.hide_child_consoles()
     if WINDOWS:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    if system.PORTABLE:
+        protect.open_up()
     traces.clean()  # left by a session that did not close normally
     os.chdir(Path.home())
     import webview
@@ -756,6 +756,10 @@ def main():
             asyncio.run_coroutine_threadsafe(jarvis.brain.disconnect(), jarvis.loop).result(10)
         except Exception as e:
             print(f"Claude Code did not close: {e}", file=sys.stderr)
+        try:
+            protect.lock()
+        except OSError as e:
+            print(f"The sign-in could not be encrypted: {e}", file=sys.stderr)
         traces.clean()
 
 

@@ -1,10 +1,9 @@
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jarvis import app, system
+from jarvis import system
 from jarvis.system import pick_wheel
 
 FILES = [{"filename": f"claude_agent_sdk-1-py3-none-{tag}"} for tag in
@@ -36,15 +35,6 @@ class System(unittest.TestCase):
             for name in ("CLAUDE_CONFIG_DIR", "TEMP", "TMP"):
                 self.assertTrue(Path(env[name]).is_relative_to(system.DATA), name)
             self.assertEqual(system.user_cli(), "")
-
-    def test_portable_key_is_a_file(self):
-        with tempfile.TemporaryDirectory() as d, patch.object(system, "PORTABLE", True), \
-                patch.object(app, "KEY_FILE", Path(d) / "api_key.txt"):
-            self.assertIsNone(app.api_key())
-            app.store_api_key("sk-ant-x")
-            self.assertEqual(app.api_key(), "sk-ant-x")
-            app.store_api_key("")
-            self.assertEqual(os.listdir(d), [])
 
 
 if __name__ == "__main__":
