@@ -20,7 +20,7 @@ from .system import DATA, FROZEN, MAC, WINDOWS
 SETTINGS = DATA / "settings.json"
 DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
             "voice": "", "microphone": "", "setup_done": False,
-            "claude": "", "close": "tray",
+            "claude": "", "claude_home": False, "close": "tray",
             "autohide": 0, "model": "", "updates": "auto",
             "connectors": [], "connectors_read": [], "computer": False}  # autohide: idle seconds, 0 = never
 UPDATE_EVERY = 6 * 3600
@@ -161,6 +161,7 @@ class Jarvis:
     def __init__(self):
         self.settings = load_settings()
         i18n.use(self.settings["language"])
+        system.own_home = system.PORTABLE or self.settings["claude_home"]
         self.in_setup = not self.settings["setup_done"]
         self.services = False
         self.state = "idle"
@@ -672,14 +673,17 @@ class Api:
         return lambda done, total: self._j.js("progress", label, done, total)
 
     def set_claude(self, choice):
-        """Use the Claude Code of this computer, or a private copy. Returns an error message, or an empty string."""
+        """Use the Claude Code of this computer, or a private copy with chats and sign-in of its own.
+        Portable: these stay in the folder with either. Returns an error message, or an empty string."""
         choice = "system" if choice == "system" else "private"
         try:
             if choice == "private" and self._j.cli() in ("", system.user_cli()):
                 system.download_cli(self._progress("Claude Code"))
         except Exception as e:
             return str(e)[:200]
-        self._j.save(claude=choice)
+        # a private copy chosen before this option existed keeps using ~/.claude until chosen again
+        self._j.save(claude=choice, claude_home=choice == "private")
+        system.own_home = system.PORTABLE or choice == "private"
         asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
         return ""
 

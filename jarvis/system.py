@@ -56,12 +56,15 @@ if PORTABLE:
     tempfile.tempdir = str(DATA / "temp")
 
 
+own_home = PORTABLE  # set by the app: chats and sign-in in Jarvis's folder instead of ~/.claude
+
+
 def claude_env() -> dict[str, str]:
-    """What keeps a portable Claude Code (chats, sign-in, temporary files) inside Jarvis's folder."""
-    if not PORTABLE:
-        return {}
-    temp = str(DATA / "temp")
-    return {"CLAUDE_CONFIG_DIR": str(DATA / "claude-home"), "TEMP": temp, "TMP": temp, "DISABLE_AUTOUPDATER": "1"}
+    """What keeps Claude Code (chats, sign-in and, if portable, temporary files) inside Jarvis's folder."""
+    env = {"CLAUDE_CONFIG_DIR": str(DATA / "claude-home"), "DISABLE_AUTOUPDATER": "1"} if own_home else {}
+    if PORTABLE:
+        env["TEMP"] = env["TMP"] = str(DATA / "temp")
+    return env
 
 
 CLI_NAME = "claude.exe" if WINDOWS else "claude"
@@ -69,9 +72,7 @@ PRIVATE_CLI = DATA / "claude" / CLI_NAME
 
 
 def user_cli() -> str:
-    """Claude Code already installed on this computer, or an empty string. A portable Jarvis only uses its own."""
-    if PORTABLE:
-        return ""
+    """Claude Code already installed on this computer, or an empty string."""
     folders = [Path(d) for d in os.environ.get("PATH", "").split(os.pathsep) if d and Path(d).is_absolute()]
     folders += [Path.home() / ".local" / "bin"] + ([] if WINDOWS else [Path("/usr/local/bin")])
     for folder in folders:

@@ -16,13 +16,13 @@ Download the package for your system from the [releases page](https://github.com
 
 On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads what is missing, including the speech model (about 500 MB).
 
-Setup uses the Claude Code already on your computer or downloads a private copy. You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
+Setup lets you choose between the Claude Code already on your computer and a private copy, even if you have one. The private copy keeps its own sign-in and chats in Jarvis's folder, apart from yours. You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
 Uninstalling on Windows also removes everything Jarvis downloaded or saved, its chats, its logs and the notes Windows keeps about it for your user. Chats from versions before this one cannot be told from those of your own Claude Code, so they stay in `~/.claude`. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
 
 ### Portable version
 
-Extract the zip to a folder you can write to (not `Program Files`), also on a USB drive. `portable.txt`, next to `Jarvis.exe`, is what makes it portable: do not delete it. Settings, models, voices, chats, the Claude sign-in and a private Claude Code all stay in the `data` folder. The Claude Code installed on the computer is not used.
+Extract the zip to a folder you can write to (not `Program Files`), also on a USB drive. `portable.txt`, next to `Jarvis.exe`, is what makes it portable: do not delete it. Settings, models, voices, chats, the Claude sign-in and the private Claude Code all stay in the `data` folder. If you choose the Claude Code of the computer instead, only the program is shared: chats and sign-in still stay in `data`, but on a computer without it you have to run the setup again.
 
 - **Credentials**: the API key, and the Claude sign-in while Jarvis is closed, are encrypted for your Windows account (DPAPI). On another computer you sign in again. While Jarvis is open, or after a crash, the sign-in is in clear, as Claude Code itself keeps it.
 - **Chats are not encrypted**: do not share `data`. On an internal NTFS drive the chats and the sign-in can be read only by your Windows account and by administrators; on external drives by anyone who has the drive.
