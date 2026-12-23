@@ -158,6 +158,6 @@
  "rm_confirm": "¿Eliminar Jarvis de este ordenador?\n\nSe borrarán los ajustes, chats, voces, modelos y la sesión de Claude en:\n{folder}\n\ny lo que Jarvis ha dejado en otros lugares de este ordenador. Su propio Claude Code y los archivos que Jarvis creó para usted no se tocan. No se puede deshacer.",
  "rm_prefetch": "¿Borrar también el registro de inicio de Jarvis en Windows (Prefetch)?\n\nNo contiene chats ni credenciales. Windows pedirá un administrador.",
  "rm_running": "Jarvis sigue abierto. Ciérrelo e inténtelo de nuevo.",
- "rm_done": "Listo. Al pulsar Aceptar se borra también la carpeta de Jarvis.\n\nWindows puede conservar el nombre y las horas de los programas ejecutados en sus registros protegidos.",
+ "rm_done": "Listo. Al pulsar Aceptar se borra también la carpeta de Jarvis.\n\nWindows puede conservar el nombre y las horas de los programas ejecutados en sus registros protegidos.\n\nPara asegurarse de que esta sesión ya no funcione, revóquela también en claude.ai: Settings > Account, o Settings > Claude Code. Puede aparecer como cualquier otro Claude Code: compruebe la fecha.",
  "rm_left": "No se ha podido borrar:"
 }

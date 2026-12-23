@@ -26,7 +26,7 @@ Extract the zip to a folder you can write to (not `Program Files`), also on a US
 
 - **Credentials**: the API key, and the Claude sign-in while Jarvis is closed, are encrypted for your Windows account (DPAPI); the installed version does the same, with the API key in the Credential Manager. On another computer you sign in again. While Jarvis is open, or after a crash, the sign-in is in clear, as Claude Code itself keeps it.
 - **Chats are not encrypted**: do not share `data`. On an internal NTFS drive the chats and the sign-in can be read only by your Windows account and by administrators; on external drives by anyone who has the drive.
-- To update, extract the new zip over the old folder; `data` is kept. To remove Jarvis, open `Remove Jarvis.cmd` or use the button in Settings > Conversation: it signs out, deletes what is listed below and then the folder, keeping any file of yours in it.
+- To update, extract the new zip over the old folder; `data` is kept. To remove Jarvis, open `Remove Jarvis.cmd` or use the button in Settings > Conversation: it signs out, deletes what is listed below and then the folder, keeping any file of yours in it. To be sure the sign-in no longer works, revoke it on claude.ai too (Settings > Account, or Settings > Claude Code).
 - Close the installed Jarvis first: only one can run at a time.
 - Some files cannot be kept in the folder for technical reasons:
 

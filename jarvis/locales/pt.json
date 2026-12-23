@@ -157,6 +157,6 @@
  "rm_confirm": "Remover o Jarvis deste computador?\n\nSerão excluídos configurações, conversas, vozes, modelos e o login do Claude em:\n{folder}\n\ne o que o Jarvis deixou em outros locais deste computador. O seu próprio Claude Code e os arquivos que o Jarvis criou para o senhor não são alterados. Isso não pode ser desfeito.",
  "rm_prefetch": "Excluir também o registro de inicialização do Jarvis no Windows (Prefetch)?\n\nEle não contém conversas nem credenciais. O Windows pedirá um administrador.",
  "rm_running": "O Jarvis ainda está aberto. Feche-o e tente novamente.",
- "rm_done": "Pronto. Ao clicar em OK, a pasta do Jarvis também será excluída.\n\nO Windows pode manter o nome e os horários dos programas executados em seus próprios registros protegidos.",
+ "rm_done": "Pronto. Ao clicar em OK, a pasta do Jarvis também será excluída.\n\nO Windows pode manter o nome e os horários dos programas executados em seus próprios registros protegidos.\n\nPara garantir que este login não funcione mais, revogue-o também em claude.ai: Settings > Account ou Settings > Claude Code. Ele pode aparecer como qualquer outro Claude Code: confira a data.",
  "rm_left": "Não foi possível excluir:"
 }

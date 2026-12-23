@@ -112,14 +112,49 @@ def sign_out():
 
 
 def delete_folder(folder: Path, pid: int) -> subprocess.Popen:
-    """A program cannot delete itself: PowerShell does it once Jarvis has closed."""
+    """A program cannot delete itself: PowerShell does it once Jarvis has closed. It clears the registry again too,
+    because Windows notes the program once more when its last window closes."""
     if not (folder / system.MARKER).is_file():
         raise OSError(f"{folder} is not a portable Jarvis")
     # paths travel in the environment, so no character in them can become a command.
     # .NET's Delete removes links without following them
-    script = """
+    script = r"""
+function Clear-Notes {
+  $user = [Microsoft.Win32.Registry]::CurrentUser
+  $start = $env:JARVIS_FOLDER + '\'
+  $explorer, $tray, $plain = $env:JARVIS_KEYS -split '\|'
+  $lists = @($plain | ForEach-Object { ,@($_, $false) })
+  foreach ($group in @('UserAssist', '\Count', $true), @('FeatureUsage', '', $false)) {
+    $key = $user.OpenSubKey("$explorer\$($group[0])")
+    if ($key) { $lists += @($key.GetSubKeyNames() | ForEach-Object { ,@("$explorer\$($group[0])\$_$($group[1])", $group[2]) }); $key.Close() }
+  }
+  foreach ($list in $lists) {
+    try {
+      $key = $user.OpenSubKey($list[0], $true)
+      if (-not $key) { continue }
+      foreach ($name in $key.GetValueNames()) {
+        $path = $name
+        if ($list[1]) {  # ROT13
+          $path = [regex]::Replace($name, '[A-Za-z]', { param($m) $c = [int][char]$m.Value; $a = if ($c -ge 97) { 97 } else { 65 }; [string][char](($c - $a + 13) % 26 + $a) })
+        }
+        if ($path.StartsWith($start, 'OrdinalIgnoreCase')) { $key.DeleteValue($name) }
+      }
+      $key.Close()
+    } catch {}
+  }
+  $key = $user.OpenSubKey($tray, $true)
+  if ($key) {
+    foreach ($name in $key.GetSubKeyNames()) {
+      try {
+        $item = $key.OpenSubKey($name); $path = [string]$item.GetValue('ExecutablePath'); $item.Close()
+        if ($path.StartsWith($start, 'OrdinalIgnoreCase')) { $key.DeleteSubKeyTree($name) }
+      } catch {}
+    }
+    $key.Close()
+  }
+}
 try { Wait-Process -Id $env:JARVIS_PID -Timeout 60 -ErrorAction Stop } catch {}
-$own = $env:JARVIS_OWN -split '\\|' | ForEach-Object { [IO.Path]::Combine($env:JARVIS_FOLDER, $_) }
+$own = $env:JARVIS_OWN -split '\|' | ForEach-Object { [IO.Path]::Combine($env:JARVIS_FOLDER, $_) }
 for ($i = 0; $i -lt 20; $i++) {
   foreach ($p in $own) {
     try { if ([IO.Directory]::Exists($p)) { [IO.Directory]::Delete($p, $true) } else { [IO.File]::Delete($p) } } catch {}
@@ -128,6 +163,8 @@ for ($i = 0; $i -lt 20; $i++) {
   Start-Sleep -Milliseconds 500
 }
 try { [IO.Directory]::Delete($env:JARVIS_FOLDER) } catch {}
+Start-Sleep -Seconds 2
+Clear-Notes
 if ($own | Where-Object { [IO.File]::Exists($_) -or [IO.Directory]::Exists($_) }) { Start-Process explorer.exe -ArgumentList ('"' + $env:JARVIS_FOLDER + '"') }
 """
     windows = os.environ["SystemRoot"]
@@ -136,7 +173,8 @@ if ($own | Where-Object { [IO.File]::Exists($_) -or [IO.Directory]::Exists($_) }
          "-NonInteractive", "-EncodedCommand", base64.b64encode(script.encode("utf-16-le")).decode()],
         cwd=windows, creationflags=system.NO_WINDOW, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        env=os.environ | {"JARVIS_PID": str(pid), "JARVIS_FOLDER": str(folder), "JARVIS_OWN": "|".join(OWN)})
+        env=os.environ | {"JARVIS_PID": str(pid), "JARVIS_FOLDER": str(folder), "JARVIS_OWN": "|".join(OWN),
+                          "JARVIS_KEYS": "|".join((EXPLORER, TRAY, COMPATIBILITY, MUI))})
 
 
 def confirm() -> bool:

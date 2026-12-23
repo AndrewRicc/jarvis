@@ -12,32 +12,51 @@ from jarvis import remove, system
 
 @unittest.skipUnless(system.WINDOWS, "Windows only")
 class Remove(unittest.TestCase):
-    def test_registry_only_loses_this_copy(self):
+    def notes(self, mine, other):
+        """Stand-ins for the places where Windows notes programs: the real ones are never written. Returns what is left."""
         import winreg
-        root = winreg.HKEY_CURRENT_USER
-        base = "Software\\JarvisTest-" + uuid.uuid4().hex  # a stand-in: the real places are never written
-        mine, other = r"D:\x\Jarvis\Jarvis.exe", r"D:\x\Jarvis2\Jarvis.exe"
-        count, tray = base + r"\UserAssist\{g}\Count", base + r"\Tray"
+        root, base = winreg.HKEY_CURRENT_USER, "Software\\JarvisTest-" + uuid.uuid4().hex
+        lists = [base + k for k in (r"\Mui", r"\Compat", r"\UserAssist\{g}\Count", r"\FeatureUsage\AppSwitched")]
 
         def drop(path):
             for sub in remove._keys(winreg, root, path):
                 drop(sub)
             winreg.DeleteKey(root, path)
         self.addCleanup(drop, base)
-        for path in (mine, other):
-            for key, name in ((base + r"\Mui", path + ".FriendlyAppName"), (base + r"\Compat", path),
-                              (count, codecs.encode(path, "rot13")), (base + r"\FeatureUsage\AppSwitched", path)):
+        for number, path in enumerate((mine, other)):
+            for key, name in zip(lists, (path + ".FriendlyAppName", path, codecs.encode(path, "rot13"), path)):
                 with winreg.CreateKey(root, key) as k:
                     winreg.SetValueEx(k, name, 0, winreg.REG_SZ, "")
-            with winreg.CreateKey(root, tray + "\\" + path[5:12].strip("\\")) as k:
+            with winreg.CreateKey(root, rf"{base}\Tray\{number}") as k:
                 winreg.SetValueEx(k, "ExecutablePath", 0, winreg.REG_SZ, path)
-        with patch.multiple(remove, EXPLORER=base, COMPATIBILITY=base + r"\Compat", MUI=base + r"\Mui", TRAY=tray):
-            self.assertEqual(remove.registry(Path(r"D:\x\Jarvis")), [])
-        for key in (base + r"\Mui", base + r"\Compat", count, base + r"\FeatureUsage\AppSwitched"):
-            with winreg.OpenKey(root, key) as k:
-                self.assertEqual(winreg.QueryInfoKey(k)[1], 1, key)
-                self.assertIn("2", winreg.EnumValue(k, 0)[0])
-        self.assertEqual(len(remove._keys(winreg, root, tray)), 1)
+        places = patch.multiple(remove, EXPLORER=base, COMPATIBILITY=lists[1], MUI=lists[0], TRAY=base + r"\Tray")
+        places.start()
+        self.addCleanup(places.stop)
+
+        def left():
+            found = [k[-1] for k in remove._keys(winreg, root, base + r"\Tray")]
+            for key in lists:
+                with winreg.OpenKey(root, key) as k:
+                    names = [winreg.EnumValue(k, i)[0] for i in range(winreg.QueryInfoKey(k)[1])]
+                found += [codecs.decode(n, "rot13") if "UserAssist" in key else n for n in names]
+            return found
+        return left
+
+    def test_registry_only_loses_this_copy(self):
+        other = r"D:\x\Jarvis2\Jarvis.exe"
+        left = self.notes(r"D:\x\Jarvis\Jarvis.exe", other)
+        self.assertEqual(remove.registry(Path(r"D:\x\Jarvis")), [])
+        self.assertEqual(left(), ["1", other + ".FriendlyAppName", other, other, other])
+
+    def test_registry_is_cleared_again_after_closing(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder, other = Path(d) / "Jarvis", str(Path(d) / "Jarvis2" / "Jarvis.exe")
+            folder.mkdir()
+            (folder / system.MARKER).touch()
+            left = self.notes(str(folder / "Jarvis.exe").upper(), other)
+            remove.delete_folder(folder, 999999).wait(60)
+            self.assertFalse(folder.exists())
+            self.assertEqual(left(), ["1", other + ".FriendlyAppName", other, other, other])
 
     def test_folder_keeps_what_is_not_jarvis(self):
         with tempfile.TemporaryDirectory() as d:

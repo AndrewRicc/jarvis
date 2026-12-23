@@ -159,6 +159,6 @@
  "rm_confirm": "Remove Jarvis from this computer?\n\nThis deletes settings, chats, voices, models and the Claude sign-in in:\n{folder}\n\nand what Jarvis left elsewhere on this computer. Your own Claude Code and the files Jarvis created for you are not touched. This cannot be undone.",
  "rm_prefetch": "Also delete the Windows startup record of Jarvis (Prefetch)?\n\nIt holds no chats or credentials. Windows will ask for an administrator.",
  "rm_running": "Jarvis is still open. Quit it and try again.",
- "rm_done": "Done. When you press OK, the Jarvis folder is deleted too.\n\nWindows may keep the name and times of programs that ran in its own protected records.",
+ "rm_done": "Done. When you press OK, the Jarvis folder is deleted too.\n\nWindows may keep the name and times of programs that ran in its own protected records.\n\nTo make sure this sign-in no longer works, also revoke it on claude.ai: Settings > Account, or Settings > Claude Code. It may look like any other Claude Code: check the date.",
  "rm_left": "These could not be deleted:"
 }

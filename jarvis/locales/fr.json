@@ -157,6 +157,6 @@
  "rm_confirm": "Supprimer Jarvis de cet ordinateur ?\n\nCela efface les réglages, conversations, voix, modèles et la connexion à Claude dans :\n{folder}\n\net ce que Jarvis a laissé ailleurs sur cet ordinateur. Votre propre Claude Code et les fichiers créés pour vous par Jarvis ne sont pas touchés. Cette action est irréversible.",
  "rm_prefetch": "Effacer aussi la trace de démarrage de Jarvis dans Windows (Prefetch) ?\n\nElle ne contient ni conversations ni identifiants. Windows demandera un administrateur.",
  "rm_running": "Jarvis est encore ouvert. Quittez-le et réessayez.",
- "rm_done": "Terminé. Le dossier de Jarvis sera aussi supprimé quand vous appuierez sur OK.\n\nWindows peut conserver le nom et les heures des programmes lancés dans ses propres registres protégés.",
+ "rm_done": "Terminé. Le dossier de Jarvis sera aussi supprimé quand vous appuierez sur OK.\n\nWindows peut conserver le nom et les heures des programmes lancés dans ses propres registres protégés.\n\nPour être sûr que cette connexion ne fonctionne plus, révoquez-la aussi sur claude.ai : Settings > Account, ou Settings > Claude Code. Elle peut apparaître comme un Claude Code ordinaire : vérifiez la date.",
  "rm_left": "Impossible de supprimer :"
 }
