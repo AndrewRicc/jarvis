@@ -18,7 +18,7 @@ On first launch Jarvis asks, out loud, for language, look, voice, microphone and
 
 Setup lets you choose between the Claude Code already on your computer and a private copy, even if you have one. With either, Jarvis has its own sign-in, chats and plugins in its folder: nothing in `~/.claude` is used or changed. After updating from a version that shared them, sign in once more (Settings > Conversation > run setup again). You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
-Uninstalling on Windows also removes everything Jarvis downloaded or saved, its chats, its logs and the notes Windows keeps about it for your user. Chats from versions that shared `~/.claude` stay there, as they cannot be told from yours. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
+Uninstalling on Windows also signs Jarvis out of Claude and removes everything Jarvis downloaded or saved, its chats, its logs and the notes Windows keeps about it for your user. Chats from versions that shared `~/.claude` stay there, as they cannot be told from yours. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
 
 ### Portable version
 

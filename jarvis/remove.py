@@ -101,7 +101,7 @@ def prefetch() -> bool:
 
 
 def sign_out():
-    """The portable Claude Code only: the environment points it to this folder."""
+    """Of Jarvis only: the environment keeps Claude Code away from the user's own sign-in."""
     cli = system.claude_cli()
     if cli and protect.SIGN_IN.is_file():
         try:
@@ -222,6 +222,11 @@ def saved_key():
 
 def installed():
     """Silent, for the uninstaller, which then deletes settings, chats and sign-in with Jarvis's data folder."""
+    try:
+        protect.unlock()
+        sign_out()
+    except Exception as e:  # the files go away in any case
+        print(f"Sign-out failed: {e}", file=sys.stderr)
     for problem in everything():
         print(f"Not deleted: {problem}", file=sys.stderr)
     try:

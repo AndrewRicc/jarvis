@@ -72,6 +72,18 @@ class Remove(unittest.TestCase):
             self.assertFalse(gone.exists())
             self.assertEqual(os.listdir(kept), ["mine.txt"])
 
+    def test_uninstalling_signs_out_before_the_rest(self):
+        steps = []
+        step = lambda name, result=None: lambda *a: steps.append(name) or result
+        with patch.object(remove.protect, "unlock", step("unlock")), patch.object(remove, "sign_out", step("sign out")), \
+                patch.object(remove, "everything", step("traces", [])), patch.object(remove, "saved_key", step("key")):
+            remove.installed()
+            self.assertEqual(steps, ["unlock", "sign out", "traces", "key"])
+            steps.clear()
+            with patch.object(remove, "sign_out", side_effect=OSError):  # it must not stop the uninstaller
+                remove.installed()
+            self.assertEqual(steps, ["unlock", "traces", "key"])
+
     def test_both_copies_of_the_key_are_deleted(self):
         from keyring.backends import Windows
         store = {}
