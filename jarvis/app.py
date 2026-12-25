@@ -21,7 +21,7 @@ SETTINGS = DATA / "settings.json"
 DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
             "voice": "", "microphone": "", "setup_done": False,
             "claude": "", "close": "tray",
-            "autohide": 0, "model": "", "updates": "auto",
+            "autohide": 0, "model": "", "updates": "manual",
             "connectors": [], "connectors_read": [], "computer": False}  # autohide: idle seconds, 0 = never
 UPDATE_EVERY = 6 * 3600
 KEYCHAIN = ("jarvis", "anthropic_api_key")
@@ -493,10 +493,11 @@ class Jarvis:
 
 
 class Api:
-    """What the page can call. The _ attribute is not exposed."""
+    """What the page can call. The _ attributes are not exposed."""
 
     def __init__(self, jarvis):
         self._j = jarvis
+        self._downloading = threading.Lock()  # one at a time: a second click waits, then finds it done
 
     def answer(self, yes):
         # a "yes" while the mouse is being driven could be Claude clicking it
@@ -649,7 +650,8 @@ class Api:
             return ""
         if on:
             try:
-                computer.download(self._progress("DeskDive"))
+                with self._downloading:
+                    computer.download(self._progress("DeskDive"))
             except Exception as e:
                 return str(e)[:200]
         j.save(computer=bool(on))
@@ -675,12 +677,13 @@ class Api:
         """Which program to run: the Claude Code of this computer, or a private copy. Chats and sign-in are Jarvis's own
         with either. Returns an error message, or an empty string."""
         choice = "system" if choice == "system" else "private"
-        try:
-            if choice == "private" and self._j.cli() in ("", system.user_cli()):
-                system.download_cli(self._progress("Claude Code"))
-        except Exception as e:
-            return str(e)[:200]
-        self._j.save(claude=choice)
+        with self._downloading:
+            try:
+                if choice == "private" and self._j.cli() in ("", system.user_cli()):
+                    system.download_cli(self._progress("Claude Code"))
+            except Exception as e:
+                return str(e)[:200]
+            self._j.save(claude=choice)  # before the next one looks at what is there
         asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
         return ""
 
@@ -711,12 +714,13 @@ class Api:
     def prepare(self):
         """Download what the first request needs. Returns an error message, or an empty string."""
         try:
-            if not self._j.cli():
-                system.download_cli(self._progress("Claude Code"))
-            audio.ensure_model(self._progress(i18n.t("p_model")))
-            if self._j.voice().endswith(".onnx"):
-                self._j.js("progress", i18n.t("p_voice"), 0, 0)  # size unknown
-                audio.ensure_voice(self._j.voice())
+            with self._downloading:
+                if not self._j.cli():
+                    system.download_cli(self._progress("Claude Code"))
+                audio.ensure_model(self._progress(i18n.t("p_model")))
+                if self._j.voice().endswith(".onnx"):
+                    self._j.js("progress", i18n.t("p_voice"), 0, 0)  # size unknown
+                    audio.ensure_voice(self._j.voice())
             return ""
         except Exception as e:
             return str(e)[:200]

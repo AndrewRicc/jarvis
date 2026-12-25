@@ -63,6 +63,16 @@ class Remove(unittest.TestCase):
         self.assertEqual(left(), [])
         self.assertEqual(remove._keys(winreg, winreg.HKEY_CURRENT_USER, remove.TILES), [])  # nor the empty parents
 
+    def test_the_downloaded_programs_are_looked_for_too(self):
+        icon, other = r"C:\y\Jarvis\deskdive\v1\deskdive.exe", r"C:\y\Other\deskdive.exe"
+        left = self.notes(icon, other)
+        with patch.object(remove, "FOLDER", Path(r"C:\x\Jarvis")), patch.object(system, "DATA", Path(r"C:\y\Jarvis")), \
+                patch.object(remove.traces, "clean", lambda: []), patch.object(remove, "crash_reports", lambda: []):
+            self.assertEqual(remove.everything(), [])
+        found = left()
+        self.assertEqual([n for n in found if n in ("0", icon)], [])
+        self.assertIn(other, found)
+
     def test_notes_about_shortcuts_only_if_they_open_this_copy(self):
         import winreg
         root = winreg.HKEY_CURRENT_USER

@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 from . import protect, system, traces
@@ -161,7 +162,9 @@ def crash_reports() -> list[str]:
 def everything() -> list[str]:
     """All that is outside the folder. Returns what could not be deleted."""
     left = []
-    for step in (traces.clean, lambda: registry(FOLDER), crash_reports):
+    # installed, the programs Jarvis downloads (Claude Code, DeskDive) are in the data folder, away from its own
+    folders = [FOLDER] if system.PORTABLE else [FOLDER, system.DATA]
+    for step in (traces.clean, *(partial(registry, f) for f in folders), crash_reports):
         try:
             left += step() or []
         except Exception as e:  # one failure must not stop the others

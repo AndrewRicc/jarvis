@@ -16,7 +16,7 @@ Download the package for your system from the [releases page](https://github.com
 
 On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads what is missing, including the speech model (about 500 MB).
 
-Setup lets you choose between the Claude Code already on your computer and a private copy, even if you have one. With either, Jarvis has its own sign-in, chats and plugins in its folder: nothing in `~/.claude` is used or changed. After updating from a version that shared them, sign in once more (Settings > Conversation > run setup again). You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
+Setup lets you choose between the Claude Code already on your computer and a private copy, even if you have one. With either, Jarvis has its own sign-in, chats and plugins in its folder: nothing in `~/.claude` is used or changed. After updating from a version that shared them, sign in once more (Settings > General > run setup again). You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
 Uninstalling on Windows also signs Jarvis out of Claude and removes everything Jarvis downloaded or saved, its chats, its logs and the notes Windows keeps about it for your user. Chats from versions that shared `~/.claude` stay there, as they cannot be told from yours. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
 
@@ -26,7 +26,7 @@ Extract the zip to a folder you can write to (not `Program Files`), also on a US
 
 - **Credentials**: the API key, and the Claude sign-in while Jarvis is closed, are encrypted for your Windows account (DPAPI); the installed version does the same, with the API key in the Credential Manager. On another computer you sign in again. While Jarvis is open, or after a crash, the sign-in is in clear, as Claude Code itself keeps it.
 - **Chats are not encrypted**: do not share `data`. On an internal NTFS drive the chats and the sign-in can be read only by your Windows account and by administrators; on external drives by anyone who has the drive.
-- To update, extract the new zip over the old folder; `data` is kept. To remove Jarvis, open `Remove Jarvis.cmd` or use the button in Settings > Conversation: it signs out, deletes what is listed below and then the folder, keeping any file of yours in it. To be sure the sign-in no longer works, revoke it on claude.ai too (Settings > Account, or Settings > Claude Code).
+- To update, extract the new zip over the old folder; `data` is kept. To remove Jarvis, open `Remove Jarvis.cmd` or use the button in Settings > General: it signs out, deletes what is listed below and then the folder, keeping any file of yours in it. To be sure the sign-in no longer works, revoke it on claude.ai too (Settings > Account, or Settings > Claude Code).
 - Close the installed Jarvis first: only one can run at a time.
 - Some files cannot be kept in the folder for technical reasons:
 
@@ -79,7 +79,7 @@ Settings > Computer lets Jarvis see the screen and use mouse and keyboard throug
 
 ## Updates
 
-Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. On Windows it downloads the new installer (automatically, or when you ask), checks its checksum and applies it with a restart. On other systems, and in the portable version, it opens the download page.
+Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. It only tells you, unless you choose automatic downloads in Settings > Updates. On Windows it downloads the new installer, checks its checksum and applies it with a restart. On other systems, and in the portable version, it opens the download page.
 
 ## Safety
 

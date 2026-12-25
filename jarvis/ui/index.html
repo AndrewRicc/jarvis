@@ -147,7 +147,7 @@ body:not(.history) #latest{translate:0 10px}
 <button role="tab" data-page="connectors" aria-selected="false" data-i18n="connectors"></button>
 <button role="tab" data-page="computer" aria-selected="false" data-i18n="computer"></button>
 <button role="tab" data-page="updates" aria-selected="false" data-i18n="updates"></button>
-<button role="tab" data-page="conversation" aria-selected="false" data-i18n="conversation"></button>
+<button role="tab" data-page="general" aria-selected="false" data-i18n="general"></button>
 </nav>
 <section class="page" id="appearance"><h2 data-i18n="appearance"></h2>
 <label><span data-i18n="style"></span><select id="style"><option value="reactor" data-i18n="reactor"></option><option value="hologram" data-i18n="hologram"></option><option value="console" data-i18n="console"></option></select></label>
@@ -193,7 +193,7 @@ body:not(.history) #latest{translate:0 10px}
 <button id="upaction" hidden></button>
 <button id="upcheck" data-i18n="up_check"></button>
 </section>
-<section class="page" id="conversation" hidden><h2 data-i18n="conversation"></h2>
+<section class="page" id="general" hidden><h2 data-i18n="general"></h2>
 <p data-i18n="memory_note"></p>
 <button id="new" data-i18n="new_conversation"></button>
 <button id="rerun" data-i18n="run_setup"></button>
@@ -293,16 +293,20 @@ async function fillConnectors() {
   }));
 }
 
+let gettingComputer = false;  // coming back to the page must not enable the box again
 async function fillComputer() {
+  if (gettingComputer) return;
   const { available, on } = await api().computer_info();
+  if (gettingComputer) return;
   $('computeron').checked = on; $('computeron').disabled = !available;
   $('computerstatus').textContent = available ? '' : T_.computer_unavailable;
 }
 async function pickComputer() {
+  gettingComputer = true;
   $('computeron').disabled = true; $('computerbars').replaceChildren();
   $('computerstatus').textContent = $('computeron').checked ? T_.downloading : '';
   const error = await api().set_computer($('computeron').checked);
-  $('computerbars').replaceChildren();
+  $('computerbars').replaceChildren(); gettingComputer = false;
   await fillComputer();
   if (error) $('computerstatus').textContent = error;
 }
@@ -431,9 +435,11 @@ async function claudeStep(i, here) {
   const note = document.createElement('p'); note.textContent = info.system;
   const use = async choice => {
     note.textContent = T_.downloading; nav(null);
-    $('choices').append(bars());
+    const buttons = $('choices').querySelectorAll('button'), box = bars();
+    buttons.forEach(b => b.disabled = true); $('choices').append(box);
     const error = await api().set_claude(choice);
     if (!here()) return;
+    buttons.forEach(b => b.disabled = false); box.remove();
     if (error) { note.textContent = error; return nav(() => step(i + 1), T_.skip); }
     accountStep(i, here);
   };
