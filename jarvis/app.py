@@ -182,6 +182,7 @@ class Jarvis:
         self.active = time.monotonic()
         self.hidden = False
         self.in_settings = False
+        self.opened = False  # this request put something on screen: stay a bar, out of its way
         self.turn_id = 0  # a turn superseded by a newer one must not touch the state
         self.asked: list[str] = []
         self.asking = asyncio.Lock()
@@ -294,6 +295,7 @@ class Jarvis:
         mine = self.turn_id
         try:
             self.stop.clear()
+            self.opened = False
             self.show(self.win.is_bar and not self.hidden)
             self.js("heard", "")
             self.js("reply", "")
@@ -322,8 +324,13 @@ class Jarvis:
         finally:
             if mine == self.turn_id and self.state in ("listening", "working"):
                 self.set_state("idle")
+            # only Jarvis makes itself a bar, so it is Jarvis that goes back to full screen
+            if mine == self.turn_id and self.state == "idle" and not (self.opened or self.hidden):
+                self.show(False)
 
     def on_event(self, kind, name):
+        if kind == "computer" or name == "mcp__jarvis__open":
+            self.opened = True
         if kind == "computer":  # keep it in sight while the computer is being driven
             self.js("reply", i18n.t("computer_running", key=self.settings["hotkey"]))
             threading.Thread(target=self.show, args=(True,), daemon=True).start()
