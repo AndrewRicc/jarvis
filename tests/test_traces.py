@@ -35,6 +35,11 @@ class Traces(unittest.TestCase):
         traces.clean()
         self.assertEqual([p.exists() for p in (shared, own.parent, users, broken)], [False, False, True, True])
 
+    def test_empty_log_folders_are_removed(self):
+        self.log("gmail", traces.new_session())
+        traces.clean()
+        self.assertEqual(list((self.root / "local").iterdir()), [])
+
     def test_deskdive_folder_of_the_user_is_kept(self):
         traces.deskdive_folder().mkdir(parents=True)
         traces.before_deskdive()

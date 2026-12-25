@@ -137,5 +137,5 @@ def restrict(*folders: Path) -> bool:
 
 
 def open_up():
-    restrict(CLAUDE_HOME, *([system.DATA / "temp"] if system.PORTABLE else []))
+    restrict(CLAUDE_HOME, *([system.DATA / "temp"] if system.OWN_TEMP else []))
     unlock()

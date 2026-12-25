@@ -31,11 +31,12 @@ class System(unittest.TestCase):
 
     def test_claude_never_uses_the_home_of_the_user(self):
         for portable in (False, True):
-            with patch.object(system, "PORTABLE", portable):
+            with patch.object(system, "PORTABLE", portable), patch.object(system, "OWN_TEMP", True):
                 env = system.claude_env()
             self.assertTrue(Path(env["CLAUDE_CONFIG_DIR"]).is_relative_to(system.DATA))
             self.assertEqual(env["DISABLE_AUTOUPDATER"], "1")
-            # an installed Jarvis uses the normal temporary folder
+            self.assertTrue(Path(env["CLAUDE_CODE_TMPDIR"]).is_relative_to(system.DATA))
+            # programs opened by an installed Jarvis use the normal temporary folder
             self.assertEqual([Path(env[n]).is_relative_to(system.DATA) for n in ("TEMP", "TMP") if n in env], [True] * 2 * portable)
 
     def test_every_start_of_claude_gets_that_home(self):

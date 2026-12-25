@@ -66,13 +66,24 @@ end;
 
 var
   HadClaude: Boolean;
+  Folder: String;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
-    HadClaude := DirExists(ExpandConstant('{userappdata}\{#Name}\claude-home'))
+  begin
+    HadClaude := DirExists(ExpandConstant('{userappdata}\{#Name}\claude-home'));
+    Folder := ExpandConstant('{app}');
+  end
   else if (CurUninstallStep = usPostUninstall) and HadClaude and not UninstallSilent then
     MsgBox(CustomMessage('RevokeSignIn'), mbInformation, MB_OK);
+end;
+
+procedure DeinitializeUninstall();
+begin
+  { Windows notes Jarvis once more just after it has closed, too late for --remove-traces }
+  if Folder <> '' then
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Search\JumplistData', Folder + '\Jarvis.exe');
 end;
 
 [UninstallRun]

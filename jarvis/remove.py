@@ -24,6 +24,11 @@ EXPLORER = r"Software\Microsoft\Windows\CurrentVersion\Explorer"
 COMPATIBILITY = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store"
 MUI = r"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"
 TRAY = r"Control Panel\NotifyIconSettings"
+JUMPLIST = r"Software\Microsoft\Windows\CurrentVersion\Search\JumplistData"
+TILES = r"Software\Microsoft\Windows\CurrentVersion\Start\TileProperties"
+AUDIO = r"Software\Microsoft\Internet Explorer\LowRegistry\Audio\PolicyConfig\PropertyStore"
+STARTUP_NOTICE = r"Software\Microsoft\Windows\CurrentVersion\RunNotification"
+PROGRAMS_ID = "{A77F5D77-2E2B-44C3-A6A2-ABA601054A51}"  # how UserAssist writes the Start menu's folder
 
 
 def ask(text: str, buttons: int = 0) -> bool:
@@ -40,11 +45,50 @@ def _keys(winreg, root, path: str) -> list[str]:
         return []
 
 
+def _drop(winreg, root, path: str):
+    for sub in _keys(winreg, root, path):
+        _drop(winreg, root, sub)
+    winreg.DeleteKey(root, path)
+
+
+def device_path(folder: Path) -> str:
+    r"""The folder as the volume mixer writes it, \Device\HarddiskVolume3\..., or an empty string."""
+    name = ctypes.create_unicode_buffer(1024)
+    found = ctypes.windll.kernel32.QueryDosDeviceW(folder.drive, name, len(name))
+    return name.value + str(folder)[len(folder.drive):] if found else ""
+
+
+def _shell_folder(number: int) -> Path:
+    path = ctypes.create_unicode_buffer(260)
+    ctypes.windll.shell32.SHGetFolderPathW(None, number, None, 0, path)
+    return Path(path.value)
+
+
+def shortcuts(folder: Path) -> tuple[set[str], list[str]]:
+    """The shortcuts made by the installer, if they open this copy: their names in UserAssist and in the startup notices."""
+    desktop, programs, startup = (_shell_folder(n) for n in (0x10, 0x2, 0x7))
+    target, names, notices = str(folder / "Jarvis.exe"), set(), []
+    for link in [desktop / "Jarvis.lnk", *programs.rglob("Jarvis.lnk")]:
+        try:
+            data = link.read_bytes().lower()
+        except OSError:
+            continue
+        if not any(target.encode(e, "replace").lower() in data for e in ("utf-16-le", "mbcs")):
+            continue
+        names.add(str(link).lower())
+        if link.is_relative_to(programs):
+            names.add(f"{PROGRAMS_ID}\\{link.relative_to(programs)}".lower())
+        if link.parent == startup:
+            notices.append("StartupTNoti" + link.name)
+    return names, notices
+
+
 def registry(folder: Path) -> list[str]:
     """Delete what Windows noted for this user about the programs in the folder. Returns what is left."""
     import winreg
     root, start, left = winreg.HKEY_CURRENT_USER, str(folder).lower() + "\\", []
-    values = [(COMPATIBILITY, str), (MUI, str)]
+    links, notices = shortcuts(folder)
+    values = [(COMPATIBILITY, str), (MUI, str), (JUMPLIST, str)]
     values += [(k + r"\Count", lambda n: codecs.decode(n, "rot13")) for k in _keys(winreg, root, EXPLORER + r"\UserAssist")]
     values += [(k, str) for k in _keys(winreg, root, EXPLORER + r"\FeatureUsage")]
     for path, decode in values:
@@ -52,7 +96,7 @@ def registry(folder: Path) -> list[str]:
             with winreg.OpenKey(root, path, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
                 names = [winreg.EnumValue(key, i)[0] for i in range(winreg.QueryInfoKey(key)[1])]
                 for name in names:
-                    if decode(name).lower().startswith(start):
+                    if decode(name).lower().startswith(start) or decode(name).lower() in links:
                         winreg.DeleteValue(key, name)
         except FileNotFoundError:
             pass
@@ -68,6 +112,38 @@ def registry(folder: Path) -> list[str]:
             pass
         except OSError:
             left.append("HKCU\\" + path)
+    for name in notices:
+        try:
+            with winreg.OpenKey(root, STARTUP_NOTICE, 0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, name)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left.append("HKCU\\" + STARTUP_NOTICE)
+    device = device_path(folder).lower()
+    for path in _keys(winreg, root, AUDIO) if device else []:
+        try:
+            with winreg.OpenKey(root, path) as key:
+                app = str(winreg.QueryValueEx(key, "")[0]).lower()
+            if f"|{device}\\" in app:
+                _drop(winreg, root, path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left.append("HKCU\\" + path)
+    path = f"{TILES}\\W~{folder}"  # one key inside the other, as the folders are
+    try:
+        winreg.OpenKey(root, path).Close()
+        _drop(winreg, root, path)
+        while (path := path.rpartition("\\")[0]) != TILES:
+            with winreg.OpenKey(root, path) as key:
+                if any(winreg.QueryInfoKey(key)[:2]):  # it is also about something else
+                    break
+            winreg.DeleteKey(root, path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        left.append("HKCU\\" + path)
     return left
 
 
@@ -122,7 +198,7 @@ def delete_folder(folder: Path, pid: int) -> subprocess.Popen:
 function Clear-Notes {
   $user = [Microsoft.Win32.Registry]::CurrentUser
   $start = $env:JARVIS_FOLDER + '\'
-  $explorer, $tray, $plain = $env:JARVIS_KEYS -split '\|'
+  $explorer, $tray, $tiles, $audio, $plain = $env:JARVIS_KEYS -split '\|'
   $lists = @($plain | ForEach-Object { ,@($_, $false) })
   foreach ($group in @('UserAssist', '\Count', $true), @('FeatureUsage', '', $false)) {
     $key = $user.OpenSubKey("$explorer\$($group[0])")
@@ -152,6 +228,25 @@ function Clear-Notes {
     }
     $key.Close()
   }
+  $key = $user.OpenSubKey($audio, $true)
+  if ($key -and $env:JARVIS_DEVICE) {
+    foreach ($name in $key.GetSubKeyNames()) {
+      try {
+        $item = $key.OpenSubKey($name); $app = [string]$item.GetValue(''); $item.Close()
+        if ($app.IndexOf('|' + $env:JARVIS_DEVICE + '\', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $key.DeleteSubKeyTree($name) }
+      } catch {}
+    }
+    $key.Close()
+  }
+  try {
+    $path = "$tiles\W~$env:JARVIS_FOLDER"
+    $user.DeleteSubKeyTree($path)
+    while (($path = $path.Substring(0, $path.LastIndexOf('\'))) -ne $tiles) {
+      $key = $user.OpenSubKey($path); $used = $key.SubKeyCount + $key.ValueCount; $key.Close()
+      if ($used) { break }
+      $user.DeleteSubKey($path)
+    }
+  } catch {}
 }
 try { Wait-Process -Id $env:JARVIS_PID -Timeout 60 -ErrorAction Stop } catch {}
 $own = $env:JARVIS_OWN -split '\|' | ForEach-Object { [IO.Path]::Combine($env:JARVIS_FOLDER, $_) }
@@ -174,7 +269,8 @@ if ($own | Where-Object { [IO.File]::Exists($_) -or [IO.Directory]::Exists($_) }
         cwd=windows, creationflags=system.NO_WINDOW, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         env=os.environ | {"JARVIS_PID": str(pid), "JARVIS_FOLDER": str(folder), "JARVIS_OWN": "|".join(OWN),
-                          "JARVIS_KEYS": "|".join((EXPLORER, TRAY, COMPATIBILITY, MUI))})
+                          "JARVIS_DEVICE": device_path(folder),
+                          "JARVIS_KEYS": "|".join((EXPLORER, TRAY, TILES, AUDIO, COMPATIBILITY, MUI, JUMPLIST))})
 
 
 def confirm() -> bool:

@@ -71,8 +71,8 @@ def clean() -> list[str]:
                 left.append(str(log))
                 continue
             try:
-                log.parent.rmdir()  # only if now empty, and so its parent
-                log.parent.parent.rmdir()
+                for folder in list(log.parents)[:4]:  # up to claude-cli-nodejs, only if now empty
+                    folder.rmdir()
             except OSError:
                 pass
     here, computers, folder = platform.node(), lines(DESKDIVE), deskdive_folder()
