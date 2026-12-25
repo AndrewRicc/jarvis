@@ -31,7 +31,7 @@ class Remove(unittest.TestCase):
             winreg.CreateKey(root, rf"{base}\Tiles\W~{path}").Close()
         empty = tempfile.TemporaryDirectory()  # no shortcuts, unless a test puts some there
         self.addCleanup(empty.cleanup)
-        self.shell = Path(empty.name)
+        self.shell = Path(empty.name).resolve()  # a shortcut never holds a short name such as RUNNER~1
         places = patch.multiple(remove, EXPLORER=base, COMPATIBILITY=lists[1], MUI=lists[0], TRAY=base + r"\Tray",
                                 JUMPLIST=lists[4], TILES=base + r"\Tiles", AUDIO=base + r"\Audio", STARTUP_NOTICE=base + r"\Notices",
                                 _shell_folder=lambda n: self.shell / {0x10: "d", 0x2: "p", 0x7: "p/s"}[n])
