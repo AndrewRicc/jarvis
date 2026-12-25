@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jarvis import system, traces
+from jarvis import traces
 
 
 class Traces(unittest.TestCase):
@@ -13,7 +13,7 @@ class Traces(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for p in (patch.object(system, "PORTABLE", True), patch.object(traces, "ON", True),
+        for p in (patch.object(traces, "ON", True),
                   patch.object(traces, "SESSIONS", self.root / "s.txt"),
                   patch.object(traces, "DESKDIVE", self.root / "d.txt"),
                   patch.object(Path, "home", return_value=self.root / "home"),
@@ -56,13 +56,22 @@ class Traces(unittest.TestCase):
         traces.clean()
         self.assertTrue(traces.deskdive_folder().exists())
 
-    def test_uninstalling_keeps_a_deskdive_set_up_later(self):
-        with patch.object(system, "PORTABLE", False):
+    def test_everything_goes_if_only_jarvis_used_deskdive(self):
+        traces.before_deskdive()
+        for name in ("run", "telemetry", "something-new"):
+            (traces.deskdive_folder() / name).mkdir(parents=True)
+        self.assertEqual(traces.clean(), [])
+        self.assertFalse(traces.deskdive_folder().parent.exists())
+
+    def test_a_deskdive_set_up_later_is_kept(self):
+        for name in traces.DESKDIVE_SETUP:
             traces.before_deskdive()
             (traces.deskdive_folder() / "telemetry").mkdir(parents=True)
-            (traces.deskdive_folder() / "config.toml").touch()
-            traces.clean()
-        self.assertEqual(os.listdir(traces.deskdive_folder()), ["config.toml"])
+            (traces.deskdive_folder() / name).touch()
+            self.assertEqual(traces.clean(), [])
+            self.assertEqual(os.listdir(traces.deskdive_folder()), [name])
+            (traces.deskdive_folder() / name).unlink()
+            traces.deskdive_folder().rmdir()
 
     def test_nothing_happens_from_source(self):
         with patch.object(traces, "ON", False):

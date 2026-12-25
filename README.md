@@ -33,10 +33,9 @@ Extract the zip to a folder you can write to (not `Program Files`), also on a US
 | What | Where | Removed |
 |---|---|---|
 | Claude Code's logs of connectors and computer control | `%LOCALAPPDATA%\claude-cli-nodejs\Cache` | By Jarvis, at startup and on exit; those of your own Claude Code are kept |
-| State of computer control (DeskDive) | `%USERPROFILE%\.config\deskdive` | By Jarvis, at startup and on exit, unless it was there before |
-| Windows' notes about the programs you ran (tray icon, name, compatibility), crash reports | Your user's registry, `%LOCALAPPDATA%` | By `Remove Jarvis` |
-| Prefetch | `C:\Windows\Prefetch` | By `Remove Jarvis`, if you agree: it needs an administrator |
-| Protected system records (Amcache, BAM, SRUM, event log) | Windows | No: names and times of programs, no chats or credentials |
+| State of computer control (DeskDive) | `%USERPROFILE%\.config\deskdive` | By Jarvis, at startup and on exit, unless it was there before; what you have set up in it since is kept |
+| Windows' notes about the programs you ran (tray icon, name, compatibility, sound, search, Start menu), crash reports | Your user's registry, `%LOCALAPPDATA%` | By `Remove Jarvis` |
+| Protected system records (Prefetch, Amcache, BAM, SRUM, event log) | Windows | No: names and times of programs, no chats or credentials |
 
 Files you ask Jarvis to create elsewhere are yours and stay.
 

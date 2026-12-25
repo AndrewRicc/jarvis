@@ -4,7 +4,8 @@ It is removed at startup, on exit and when Jarvis is removed.
 
 - Claude Code logs its MCP servers in %LOCALAPPDATA%\\claude-cli-nodejs, together with those of the user's own
   Claude Code: only the logs of sessions started by Jarvis are deleted.
-- DeskDive keeps its state in ~/.config/deskdive: deleted only if it was not there before Jarvis used it.
+- DeskDive keeps its state in ~/.config/deskdive: deleted only if it was not there before Jarvis used it, and without
+  touching what the user has set up since.
 Neither can be moved without changing LOCALAPPDATA or USERPROFILE, which the programs they open need as they are.
 """
 import json
@@ -18,6 +19,7 @@ from . import system
 
 SESSIONS = system.DATA / "sessions.txt"  # kept: the folder may have been used on more than one computer
 DESKDIVE = system.DATA / "deskdive-computers.txt"  # computers where the DeskDive folder is Jarvis's
+DESKDIVE_SETUP = ("deskdive.toml", "env", "memory", "recordings")  # not written just by starting it, as Jarvis does
 
 
 ON = system.WINDOWS and system.FROZEN
@@ -77,17 +79,17 @@ def clean() -> list[str]:
                 pass
     here, computers, folder = platform.node(), lines(DESKDIVE), deskdive_folder()
     if here in computers:
-        if system.PORTABLE:
-            shutil.rmtree(folder, ignore_errors=True)
-        else:  # after a crash the user may have installed DeskDive too: keep what it was set up with
-            for name in ("run", "telemetry"):
-                shutil.rmtree(folder / name, ignore_errors=True)
+        # set up by the user in the meantime, e.g. after a crash: only what Jarvis's use left there goes away
+        users = any((folder / name).exists() for name in DESKDIVE_SETUP)
+        ours = [folder / "run", folder / "telemetry"] if users else [folder]
+        for path in ours:
+            shutil.rmtree(path, ignore_errors=True)
+        stuck = [str(path) for path in ours if path.exists()]
+        left += stuck
+        if not stuck:  # otherwise try again next time
+            DESKDIVE.write_text("".join(c + "\n" for c in computers if c != here), "utf-8")
             try:
-                folder.rmdir()
+                folder.parent.rmdir()  # .config, only if now empty
             except OSError:
                 pass
-        if system.PORTABLE and folder.exists():
-            left.append(str(folder))  # try again next time
-        else:
-            DESKDIVE.write_text("".join(c + "\n" for c in computers if c != here), "utf-8")
     return left

@@ -169,13 +169,6 @@ def everything() -> list[str]:
     return left
 
 
-def prefetch() -> bool:
-    """The list of files Windows loads with Jarvis.exe. Needs an administrator: Windows asks."""
-    command = '/c del /q "%SystemRoot%\\Prefetch\\JARVIS.EXE-*.pf"'
-    cmd = str(Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe")
-    return ctypes.windll.shell32.ShellExecuteW(None, "runas", cmd, command, None, 0) > 32
-
-
 def sign_out():
     """Of Jarvis only: the environment keeps Claude Code away from the user's own sign-in."""
     cli = system.claude_cli()
@@ -300,8 +293,6 @@ def portable(confirmed: bool):
     protect.unlock()
     sign_out()
     left = everything()
-    if ask(t("rm_prefetch"), 4) and not prefetch():
-        left.append(r"C:\Windows\Prefetch\JARVIS.EXE-*.pf")
     ask(t("rm_done") + ("\n\n" + t("rm_left") + "\n" + "\n".join(left) if left else ""))
     delete_folder(FOLDER, os.getpid())
 
