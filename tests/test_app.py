@@ -83,6 +83,24 @@ class App(unittest.TestCase):
                 c.join()
         self.assertEqual(most, [1, 1, 1])
 
+    def test_full_screen_returns_after_a_request_unless_something_was_opened(self):
+        for tool, stays_bar in (("Read", False), ("mcp__jarvis__open", True)):
+            j = Jarvis()
+            j.js, j.speak, j.view = lambda *a: None, lambda text: None, mock.Mock()
+            j.win.place = lambda bar, animate=True, tall=False: setattr(j.win, "is_bar", bar)
+
+            def work(coroutine, loop):
+                coroutine.close()
+                j.win.is_bar = True  # a tool shrank the window
+                with mock.patch("threading.Thread"):
+                    j.on_event("tool", tool)
+                return mock.Mock(result=lambda: "done")
+
+            with mock.patch.object(audio, "listen", return_value="hi"), \
+                    mock.patch("asyncio.run_coroutine_threadsafe", work):
+                j.turn(None)
+            self.assertEqual(j.win.is_bar, stays_bar, tool)
+
     def test_hotkey(self):
         self.assertEqual(parse_hotkey("ctrl+alt+j"), (0x4003, ord("J")))
         self.assertEqual(parse_hotkey("f9"), (0x4000, 0x78))
