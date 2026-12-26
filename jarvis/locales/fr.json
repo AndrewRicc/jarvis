@@ -23,7 +23,7 @@
  "microphone": "Microphone",
  "voice": "Voix",
  "language": "Langue",
- "conversation": "Conversation",
+ "general": "Général",
  "style": "Style",
  "color": "Couleur",
  "reactor": "Réacteur",
@@ -151,5 +151,11 @@
  "computer_on": "Jarvis peut contrôler l'ordinateur",
  "computer_unavailable": "Indisponible pour cet ordinateur.",
  "g_computer": "utiliser la souris, le clavier et l'écran pour cette demande (jusqu'à la fin, sans autre question)",
- "computer_running": "Je contrôle l'ordinateur. Appuyez sur {key} pour m'arrêter."
+ "computer_running": "Je contrôle l'ordinateur. Appuyez sur {key} pour m'arrêter.",
+ "rm_button": "Supprimer Jarvis",
+ "rm_note": "Supprime ce Jarvis portable avec ses conversations et sa connexion, et ce qu'il a laissé sur cet ordinateur.",
+ "rm_confirm": "Supprimer Jarvis de cet ordinateur ?\n\nCela efface les réglages, conversations, voix, modèles et la connexion à Claude dans :\n{folder}\n\net ce que Jarvis a laissé ailleurs sur cet ordinateur. Votre propre Claude Code et les fichiers créés pour vous par Jarvis ne sont pas touchés. Cette action est irréversible.",
+ "rm_running": "Jarvis est encore ouvert. Quittez-le et réessayez.",
+ "rm_done": "Terminé. Le dossier de Jarvis sera aussi supprimé quand vous appuierez sur OK.\n\nWindows peut conserver le nom et les heures des programmes lancés dans ses propres registres protégés.\n\nPour être sûr que cette connexion ne fonctionne plus, révoquez-la aussi sur claude.ai : Settings > Account, ou Settings > Claude Code. Elle peut apparaître comme un Claude Code ordinaire : vérifiez la date.",
+ "rm_left": "Impossible de supprimer :"
 }

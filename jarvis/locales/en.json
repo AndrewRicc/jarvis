@@ -23,7 +23,7 @@
  "microphone": "Microphone",
  "voice": "Voice",
  "language": "Language",
- "conversation": "Conversation",
+ "general": "General",
  "style": "Style",
  "color": "Color",
  "reactor": "Reactor",
@@ -153,5 +153,11 @@
  "computer_on": "Let Jarvis control this computer",
  "computer_unavailable": "Not available for this computer.",
  "g_computer": "use mouse, keyboard and screen for this request (until it ends, without asking again)",
- "computer_running": "I am controlling the computer. Press {key} to stop me."
+ "computer_running": "I am controlling the computer. Press {key} to stop me.",
+ "rm_button": "Remove Jarvis",
+ "rm_note": "Deletes this portable Jarvis with its chats and sign-in, and what it left on this computer.",
+ "rm_confirm": "Remove Jarvis from this computer?\n\nThis deletes settings, chats, voices, models and the Claude sign-in in:\n{folder}\n\nand what Jarvis left elsewhere on this computer. Your own Claude Code and the files Jarvis created for you are not touched. This cannot be undone.",
+ "rm_running": "Jarvis is still open. Quit it and try again.",
+ "rm_done": "Done. When you press OK, the Jarvis folder is deleted too.\n\nWindows may keep the name and times of programs that ran in its own protected records.\n\nTo make sure this sign-in no longer works, also revoke it on claude.ai: Settings > Account, or Settings > Claude Code. It may look like any other Claude Code: check the date.",
+ "rm_left": "These could not be deleted:"
 }

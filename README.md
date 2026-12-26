@@ -11,13 +11,33 @@ Download the package for your system from the [releases page](https://github.com
 | System | File | Notes |
 |---|---|---|
 | Windows 10/11 | `…-windows-setup.exe` | Unsigned: SmartScreen asks you to choose "More info" > "Run anyway" |
+| Windows 10/11, portable | `…-windows-portable.zip` | No installation: extract it and run `Jarvis.exe` |
 | Debian/Ubuntu | `…-linux-amd64.deb` | A `.tar.gz` is also provided. The global hotkey needs X11 |
 
 On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads what is missing, including the speech model (about 500 MB).
 
-Setup uses the Claude Code already on your computer or downloads a private copy. You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
+Setup lets you choose between the Claude Code already on your computer and a private copy, even if you have one. With either, Jarvis has its own sign-in, chats and plugins in its folder: nothing in `~/.claude` is used or changed. After updating from a version that shared them, sign in once more (Settings > General > run setup again). You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
-Uninstalling on Windows also removes everything Jarvis downloaded or saved. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
+Uninstalling on Windows also signs Jarvis out of Claude and removes everything Jarvis downloaded or saved, its chats, its logs and the notes Windows keeps about it for your user. Chats from versions that shared `~/.claude` stay there, as they cannot be told from yours. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
+
+### Portable version
+
+Extract the zip to a folder you can write to (not `Program Files`), also on a USB drive. `portable.txt`, next to `Jarvis.exe`, is what makes it portable: do not delete it. Settings, models, voices, chats, the Claude sign-in and the private Claude Code all stay in the `data` folder. If you choose the Claude Code of the computer instead, only the program is shared: chats and sign-in still stay in `data`, but on a computer without it you have to run the setup again.
+
+- **Credentials**: the API key, and the Claude sign-in while Jarvis is closed, are encrypted for your Windows account (DPAPI); the installed version does the same, with the API key in the Credential Manager. On another computer you sign in again. While Jarvis is open, or after a crash, the sign-in is in clear, as Claude Code itself keeps it.
+- **Chats are not encrypted**: do not share `data`. On an internal NTFS drive the chats and the sign-in can be read only by your Windows account and by administrators; on external drives by anyone who has the drive.
+- To update, extract the new zip over the old folder; `data` is kept. To remove Jarvis, open `Remove Jarvis.cmd` or use the button in Settings > General: it signs out, deletes what is listed below and then the folder, keeping any file of yours in it. To be sure the sign-in no longer works, revoke it on claude.ai too (Settings > Account, or Settings > Claude Code).
+- Close the installed Jarvis first: only one can run at a time.
+- Some files cannot be kept in the folder for technical reasons:
+
+| What | Where | Removed |
+|---|---|---|
+| Claude Code's logs of connectors and computer control | `%LOCALAPPDATA%\claude-cli-nodejs\Cache` | By Jarvis, at startup and on exit; those of your own Claude Code are kept |
+| State of computer control (DeskDive) | `%USERPROFILE%\.config\deskdive` | By Jarvis, at startup and on exit, unless it was there before; what you have set up in it since is kept |
+| Windows' notes about the programs you ran (tray icon, name, compatibility, sound, search, Start menu), crash reports | Your user's registry, `%LOCALAPPDATA%` | By `Remove Jarvis` |
+| Protected system records (Prefetch, Amcache, BAM, SRUM, event log) | Windows | No: names and times of programs, no chats or credentials |
+
+Files you ask Jarvis to create elsewhere are yours and stay.
 
 ## Run from source
 
@@ -45,7 +65,7 @@ Start at boot from source (Windows): `.\install-startup.ps1` (`-Remove` to undo)
 
 ## Configuration
 
-`settings.json` is in the repo folder when run from source, otherwise in `%APPDATA%\Jarvis`, `~/Library/Application Support/Jarvis` or `~/.config/Jarvis`. Everything except the hotkey (`ctrl+alt+j`, `f9`, …) can be changed from the app.
+`settings.json` is in the repo folder when run from source, in `data` in the portable version, otherwise in `%APPDATA%\Jarvis`, `~/Library/Application Support/Jarvis` or `~/.config/Jarvis`. Everything except the hotkey (`ctrl+alt+j`, `f9`, …) can be changed from the app.
 
 Online voices send the spoken replies to Microsoft; offline, or with "Local voice", speech is made on your computer.
 
@@ -59,7 +79,7 @@ Settings > Computer lets Jarvis see the screen and use mouse and keyboard throug
 
 ## Updates
 
-Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. On Windows it downloads the new installer (automatically, or when you ask), checks its checksum and applies it with a restart. On other systems it opens the download page.
+Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. It only tells you, unless you choose automatic downloads in Settings > Updates. On Windows it downloads the new installer, checks its checksum and applies it with a restart. On other systems, and in the portable version, it opens the download page.
 
 ## Safety
 
@@ -73,4 +93,4 @@ Jarvis compares its version with the tag of the latest GitHub release, at startu
 
 ## Building the installers
 
-Push a `v1.2.3` tag: [the workflow](.github/workflows/release.yml) tests, builds the Windows and Linux packages and publishes a release. Locally: `pyinstaller packaging/jarvis.spec`, then `packaging/windows.iss` or `packaging/linux.sh`.
+Push a `v1.2.3` tag: [the workflow](.github/workflows/release.yml) tests, builds the Windows and Linux packages and publishes a release. Locally: `pyinstaller packaging/jarvis.spec`, then `packaging/windows.iss`, `python packaging/portable.py 1.2.3` or `packaging/linux.sh`.

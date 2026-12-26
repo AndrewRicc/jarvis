@@ -8,3 +8,8 @@ build/
 dist/
 *.log
 *.wav
+# chats and sign-in of Claude when run from source
+claude-home/
+# local notes
+CLAUDE.md
+PROGRESS.md

@@ -23,7 +23,7 @@
  "microphone": "Microfone",
  "voice": "Voz",
  "language": "Idioma",
- "conversation": "Conversa",
+ "general": "Geral",
  "style": "Estilo",
  "color": "Cor",
  "reactor": "Reator",
@@ -151,5 +151,11 @@
  "computer_on": "O Jarvis pode controlar o computador",
  "computer_unavailable": "Indisponível para este computador.",
  "g_computer": "usar rato, teclado e ecrã para este pedido (até ao fim, sem mais perguntas)",
- "computer_running": "Estou a controlar o computador. Prima {key} para me parar."
+ "computer_running": "Estou a controlar o computador. Prima {key} para me parar.",
+ "rm_button": "Remover o Jarvis",
+ "rm_note": "Exclui este Jarvis portátil com as conversas e o login, e o que ele deixou neste computador.",
+ "rm_confirm": "Remover o Jarvis deste computador?\n\nSerão excluídos configurações, conversas, vozes, modelos e o login do Claude em:\n{folder}\n\ne o que o Jarvis deixou em outros locais deste computador. O seu próprio Claude Code e os arquivos que o Jarvis criou para o senhor não são alterados. Isso não pode ser desfeito.",
+ "rm_running": "O Jarvis ainda está aberto. Feche-o e tente novamente.",
+ "rm_done": "Pronto. Ao clicar em OK, a pasta do Jarvis também será excluída.\n\nO Windows pode manter o nome e os horários dos programas executados em seus próprios registros protegidos.\n\nPara garantir que este login não funcione mais, revogue-o também em claude.ai: Settings > Account ou Settings > Claude Code. Ele pode aparecer como qualquer outro Claude Code: confira a data.",
+ "rm_left": "Não foi possível excluir:"
 }

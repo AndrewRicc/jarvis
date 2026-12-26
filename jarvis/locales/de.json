@@ -23,7 +23,7 @@
  "microphone": "Mikrofon",
  "voice": "Stimme",
  "language": "Sprache",
- "conversation": "Gespräch",
+ "general": "Allgemein",
  "style": "Stil",
  "color": "Farbe",
  "reactor": "Reaktor",
@@ -151,5 +151,11 @@
  "computer_on": "Jarvis darf den Computer steuern",
  "computer_unavailable": "Für diesen Computer nicht verfügbar.",
  "g_computer": "Maus, Tastatur und Bildschirm für diese Anfrage nutzen (bis zum Ende, ohne weitere Rückfragen)",
- "computer_running": "Ich steuere den Computer. Drücken Sie {key}, um mich zu stoppen."
+ "computer_running": "Ich steuere den Computer. Drücken Sie {key}, um mich zu stoppen.",
+ "rm_button": "Jarvis entfernen",
+ "rm_note": "Löscht dieses portable Jarvis mit Chats und Anmeldung sowie alles, was es auf diesem Computer hinterlassen hat.",
+ "rm_confirm": "Jarvis von diesem Computer entfernen?\n\nGelöscht werden Einstellungen, Chats, Stimmen, Modelle und die Claude-Anmeldung in:\n{folder}\n\nsowie alles, was Jarvis sonst auf diesem Computer hinterlassen hat. Ihr eigenes Claude Code und die Dateien, die Jarvis für Sie erstellt hat, bleiben unberührt. Dies kann nicht rückgängig gemacht werden.",
+ "rm_running": "Jarvis ist noch geöffnet. Beenden Sie es und versuchen Sie es erneut.",
+ "rm_done": "Fertig. Mit OK wird auch der Jarvis-Ordner gelöscht.\n\nWindows kann Namen und Zeiten gestarteter Programme in eigenen geschützten Aufzeichnungen behalten.\n\nDamit diese Anmeldung sicher nicht mehr funktioniert, widerrufen Sie sie auch auf claude.ai: Settings > Account oder Settings > Claude Code. Sie kann wie jedes andere Claude Code aussehen: Achten Sie auf das Datum.",
+ "rm_left": "Folgendes konnte nicht gelöscht werden:"
 }

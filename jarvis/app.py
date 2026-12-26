@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, computer, i18n, system, update
+from . import audio, computer, i18n, protect, remove, system, traces, update
 from .brain import MODEL_NAME, Brain
 from .guard import CONNECTORS_PAGE
 from .system import DATA, FROZEN, MAC, WINDOWS
@@ -21,7 +21,7 @@ SETTINGS = DATA / "settings.json"
 DEFAULTS = {"language": "en", "style": "reactor", "color": "cyan", "hotkey": "ctrl+alt+j",
             "voice": "", "microphone": "", "setup_done": False,
             "claude": "", "close": "tray",
-            "autohide": 0, "model": "", "updates": "auto",
+            "autohide": 0, "model": "", "updates": "manual",
             "connectors": [], "connectors_read": [], "computer": False}  # autohide: idle seconds, 0 = never
 UPDATE_EVERY = 6 * 3600
 KEYCHAIN = ("jarvis", "anthropic_api_key")
@@ -35,12 +35,25 @@ def load_settings() -> dict:
 
 
 def api_key() -> str | None:
+    if system.PORTABLE:
+        return protect.read_key()
     try:
         import keyring
         return keyring.get_password(*KEYCHAIN)
     except Exception as e:  # no keychain on this system
         print(f"Keychain unavailable: {e}", file=sys.stderr)
         return None
+
+
+def store_api_key(key: str):
+    """Save the key, or forget it if empty."""
+    if system.PORTABLE:
+        return protect.store_key(key)
+    import keyring
+    if key:
+        keyring.set_password(*KEYCHAIN, key)
+    else:
+        keyring.delete_password(*KEYCHAIN)
 
 
 def claude_connected(cli: str) -> bool:
@@ -50,7 +63,7 @@ def claude_connected(cli: str) -> bool:
         return False
     try:
         out = subprocess.run([cli, "auth", "status"], capture_output=True, encoding="utf-8",
-                             timeout=30, creationflags=system.NO_WINDOW)
+                             timeout=30, creationflags=system.NO_WINDOW, env=os.environ | system.claude_env())
         return json.loads(out.stdout).get("loggedIn") is True
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
@@ -62,7 +75,7 @@ def claude_login(cli: str):
     # shortcut: elsewhere it runs without a terminal; if the browser callback fails, use an API key
     flags = subprocess.CREATE_NEW_CONSOLE if WINDOWS else 0
     try:
-        subprocess.run([cli, "auth", "login"], timeout=300, creationflags=flags)
+        subprocess.run([cli, "auth", "login"], timeout=300, creationflags=flags, env=os.environ | system.claude_env())
     except (OSError, subprocess.TimeoutExpired) as e:
         print(f"Sign-in failed: {e}", file=sys.stderr)
 
@@ -378,6 +391,7 @@ class Jarvis:
         self.js("look", self.settings["style"], self.settings["color"])
         self.js("window", self.settings["close"], self.settings["autohide"])
         self.js("model", self.settings["model"])
+        self.js("removable", system.PORTABLE)
         self.js("updatePrefs", self.settings["updates"], update.VERSION, update.CAN_APPLY)
         self.push_update()
 
@@ -486,10 +500,11 @@ class Jarvis:
 
 
 class Api:
-    """What the page can call. The _ attribute is not exposed."""
+    """What the page can call. The _ attributes are not exposed."""
 
     def __init__(self, jarvis):
         self._j = jarvis
+        self._downloading = threading.Lock()  # one at a time: a second click waits, then finds it done
 
     def answer(self, yes):
         # a "yes" while the mouse is being driven could be Claude clicking it
@@ -642,7 +657,8 @@ class Api:
             return ""
         if on:
             try:
-                computer.download(self._progress("DeskDive"))
+                with self._downloading:
+                    computer.download(self._progress("DeskDive"))
             except Exception as e:
                 return str(e)[:200]
         j.save(computer=bool(on))
@@ -665,14 +681,16 @@ class Api:
         return lambda done, total: self._j.js("progress", label, done, total)
 
     def set_claude(self, choice):
-        """Use the Claude Code of this computer, or a private copy. Returns an error message, or an empty string."""
+        """Which program to run: the Claude Code of this computer, or a private copy. Chats and sign-in are Jarvis's own
+        with either. Returns an error message, or an empty string."""
         choice = "system" if choice == "system" else "private"
-        try:
-            if choice == "private" and self._j.cli() in ("", system.user_cli()):
-                system.download_cli(self._progress("Claude Code"))
-        except Exception as e:
-            return str(e)[:200]
-        self._j.save(claude=choice)
+        with self._downloading:
+            try:
+                if choice == "private" and self._j.cli() in ("", system.user_cli()):
+                    system.download_cli(self._progress("Claude Code"))
+            except Exception as e:
+                return str(e)[:200]
+            self._j.save(claude=choice)  # before the next one looks at what is there
         asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
         return ""
 
@@ -681,8 +699,7 @@ class Api:
 
     def claude_login(self):
         try:
-            import keyring
-            keyring.delete_password(*KEYCHAIN)  # a stored key would take precedence over the sign-in
+            store_api_key("")  # a stored key would take precedence over the sign-in
         except Exception:
             pass
         claude_login(self._j.cli())
@@ -694,8 +711,7 @@ class Api:
         if not key.startswith("sk-ant-"):
             return False
         try:
-            import keyring
-            keyring.set_password(*KEYCHAIN, key)
+            store_api_key(key)
         except Exception as e:
             print(f"Keychain unavailable: {e}", file=sys.stderr)
             return False
@@ -705,18 +721,24 @@ class Api:
     def prepare(self):
         """Download what the first request needs. Returns an error message, or an empty string."""
         try:
-            if not self._j.cli():
-                system.download_cli(self._progress("Claude Code"))
-            audio.ensure_model(self._progress(i18n.t("p_model")))
-            if self._j.voice().endswith(".onnx"):
-                self._j.js("progress", i18n.t("p_voice"), 0, 0)  # size unknown
-                audio.ensure_voice(self._j.voice())
+            with self._downloading:
+                if not self._j.cli():
+                    system.download_cli(self._progress("Claude Code"))
+                audio.ensure_model(self._progress(i18n.t("p_model")))
+                if self._j.voice().endswith(".onnx"):
+                    self._j.js("progress", i18n.t("p_voice"), 0, 0)  # size unknown
+                    audio.ensure_voice(self._j.voice())
             return ""
         except Exception as e:
             return str(e)[:200]
 
     def run_setup(self):
         self._j.run_setup()
+
+    def remove(self):
+        if system.PORTABLE and not self._j.brain.granted and remove.confirm():
+            remove.start()
+            self._j.quit()
 
     def finish_setup(self):
         j = self._j
@@ -730,11 +752,19 @@ class Api:
 def main():
     if sys.stderr is None:  # windowed build: keep a log, some libraries need a stream
         sys.stdout = sys.stderr = open(DATA / "jarvis.log", "w", encoding="utf-8", buffering=1)
+    if WINDOWS and FROZEN and "--remove-traces" in sys.argv:
+        return remove.installed()
+    if system.PORTABLE and "--remove" in sys.argv:
+        i18n.use(load_settings()["language"])
+        return remove.portable("--confirmed" in sys.argv)
     if not system.single_instance():
         return
     system.hide_child_consoles()
     if WINDOWS:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    if WINDOWS:
+        protect.open_up()
+        traces.clean()  # left by a session that did not close normally
     os.chdir(Path.home())
     import webview
     jarvis = Jarvis()
@@ -744,6 +774,16 @@ def main():
     jarvis.view.events.closing += jarvis.on_closing
     webview.start(jarvis.start, gui="qt" if not (WINDOWS or MAC) else None,
                   storage_path=str(DATA / "webview") if FROZEN else None)
+    if WINDOWS:
+        try:  # Claude Code holds its logs open until it ends
+            asyncio.run_coroutine_threadsafe(jarvis.brain.disconnect(), jarvis.loop).result(10)
+        except Exception as e:
+            print(f"Claude Code did not close: {e}", file=sys.stderr)
+        try:
+            protect.lock()
+        except OSError as e:
+            print(f"The sign-in could not be encrypted: {e}", file=sys.stderr)
+        traces.clean()
 
 
 if __name__ == "__main__":

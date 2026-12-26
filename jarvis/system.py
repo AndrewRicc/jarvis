@@ -8,6 +8,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import zipfile
@@ -17,12 +18,25 @@ WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
 FROZEN = getattr(sys, "frozen", False)
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 ROOT = Path(__file__).parent.parent
+MARKER = "portable.txt"  # next to Jarvis.exe: everything stays in that folder
+
+
+def is_portable(frozen: bool, exe: str) -> bool:
+    return WINDOWS and frozen and (Path(exe).parent / MARKER).is_file()
+
+
+PORTABLE = is_portable(FROZEN, sys.executable)
 
 
 def data_dir() -> Path:
-    """Where settings, models and voices live: the repo from source, the user's folder when packaged."""
+    """Where settings, models and voices live: the repo from source, the user's folder when packaged,
+    the program's own folder when portable."""
     if not FROZEN:
         return ROOT
+    if PORTABLE:
+        folder = Path(sys.executable).parent / "data"
+        folder.mkdir(exist_ok=True)
+        return folder
     if WINDOWS:
         base = Path(os.environ["APPDATA"])
     elif MAC:
@@ -36,6 +50,22 @@ def data_dir() -> Path:
 DATA = data_dir()
 if FROZEN:
     os.environ["HF_HOME"] = str(DATA / "huggingface")  # must be set before huggingface_hub is imported
+OWN_TEMP = WINDOWS and FROZEN
+if OWN_TEMP:
+    (DATA / "temp").mkdir(exist_ok=True)
+    # only for Python: changing TEMP itself would pass it on to every program Jarvis opens
+    tempfile.tempdir = str(DATA / "temp")
+
+
+def claude_env() -> dict[str, str]:
+    """Keeps chats, sign-in, plugins and temporary files in Jarvis's folder, whichever Claude Code runs.
+    The user's own one is only borrowed as a program: nothing in ~/.claude is read or changed, nor is it updated."""
+    env = {"CLAUDE_CONFIG_DIR": str(DATA / "claude-home"), "DISABLE_AUTOUPDATER": "1"}
+    if OWN_TEMP:
+        env["CLAUDE_CODE_TMPDIR"] = str(DATA / "temp")
+    if PORTABLE:  # also for the programs that Claude opens
+        env["TEMP"] = env["TMP"] = str(DATA / "temp")
+    return env
 
 
 CLI_NAME = "claude.exe" if WINDOWS else "claude"
@@ -160,6 +190,16 @@ def single_instance() -> bool:
     except OSError:
         return False
     return True
+
+
+def is_running() -> bool:
+    """Whether a Jarvis holds the single instance (Windows)."""
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    handle = kernel32.OpenMutexW(0x100000, False, "JarvisAI")
+    if handle:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+    return bool(handle)
 
 
 def _show_event():

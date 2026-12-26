@@ -1,8 +1,12 @@
+import tempfile
+import threading
+import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from jarvis import audio
-from jarvis.app import Jarvis, key_action
+from jarvis import audio, computer, system
+from jarvis.app import DEFAULTS, Api, Jarvis, key_action
 from jarvis.system import parse_hotkey, pynput_hotkey
 
 
@@ -34,6 +38,50 @@ class App(unittest.TestCase):
         self.assertTrue(j.idle_too_long())
         j.settings["autohide"] = 0  # never
         self.assertFalse(j.idle_too_long())
+
+    def test_updates_are_only_announced_at_first(self):
+        self.assertEqual(DEFAULTS["updates"], "manual")
+
+    def test_a_second_click_does_not_download_twice(self):
+        j, started = Jarvis(), []
+        j.js, j.save, j.brain = lambda *a: None, lambda **values: j.settings.update(values), mock.Mock(granted=False)
+        api = Api(j)
+        with tempfile.TemporaryDirectory() as d:
+            claude = Path(d) / "claude.exe"
+
+            def download(progress):
+                started.append(1)
+                time.sleep(0.2)
+                claude.touch()
+
+            with mock.patch.object(system, "download_cli", download), mock.patch.object(system, "user_cli", lambda: ""), \
+                    mock.patch.object(j, "cli", lambda: str(claude) if claude.is_file() else ""), \
+                    mock.patch("jarvis.app.asyncio.run_coroutine_threadsafe"):
+                clicks = [threading.Thread(target=api.set_claude, args=("private",)) for _ in range(2)]
+                for c in clicks:
+                    c.start()
+                for c in clicks:
+                    c.join()
+        self.assertEqual(started, [1])
+
+    def test_computer_control_downloads_one_at_a_time(self):
+        j, running, most = Jarvis(), [], []
+        j.js, j.save, j.brain = lambda *a: None, lambda **values: None, mock.Mock(granted=False)
+
+        def download(progress):
+            running.append(1)
+            most.append(len(running))
+            time.sleep(0.1)
+            running.pop()
+
+        with mock.patch.object(computer, "download", download):
+            api = Api(j)
+            clicks = [threading.Thread(target=api.set_computer, args=(True,)) for _ in range(3)]
+            for c in clicks:
+                c.start()
+            for c in clicks:
+                c.join()
+        self.assertEqual(most, [1, 1, 1])
 
     def test_full_screen_returns_after_a_request_unless_something_was_opened(self):
         for tool, stays_bar in (("Read", False), ("mcp__jarvis__open", True)):
