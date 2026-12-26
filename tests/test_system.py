@@ -20,6 +20,12 @@ class System(unittest.TestCase):
             self.assertTrue(name.endswith(end), name)
         self.assertIn("manylinux", pick_wheel(FILES, "linux", "x86_64")["filename"])
 
+    def test_mac_hotkey(self):
+        self.assertEqual(system.mac_hotkey("ctrl+alt+j"), (0x1800, 38))
+        self.assertEqual(system.mac_hotkey("cmd+shift+space"), (0x300, 49))
+        self.assertEqual(system.mac_hotkey("f9"), (0, 101))
+        self.assertEqual([system.MAC_KEYS[k] for k in "abqy190op"], [0, 11, 12, 16, 18, 25, 29, 31, 35])
+
     @unittest.skipUnless(system.WINDOWS, "Windows only")
     def test_portable_needs_the_marker_and_a_packaged_app(self):
         with tempfile.TemporaryDirectory() as d:

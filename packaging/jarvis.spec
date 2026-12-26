@@ -37,5 +37,6 @@ exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="Jarvis", console=
 folder = COLLECT(exe, a.binaries, a.datas, name="Jarvis")
 if sys.platform == "darwin":
     BUNDLE(folder, name="Jarvis.app", icon=icon_path, bundle_identifier="io.github.andrewricc.jarvis",
-           info_plist={"NSMicrophoneUsageDescription": "Jarvis listens when you press the hotkey.",
+           info_plist={"CFBundleShortVersionString": os.environ.get("VERSION") or "0.0.0",
+                       "NSMicrophoneUsageDescription": "Jarvis listens when you press the hotkey.",
                        "NSAppleEventsUsageDescription": "Jarvis reads the file selected in Finder."})

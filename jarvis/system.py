@@ -9,6 +9,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import zipfile
@@ -255,8 +256,54 @@ def pynput_hotkey(spec: str) -> str:
     return "+".join(k if len(k) == 1 else f"<{names.get(k, k)}>" for k in spec.lower().split("+"))
 
 
+# macOS virtual key codes. ponytail: they are positions on a US keyboard, so on AZERTY and the like some letters differ
+MAC_KEYS = dict(zip("asdfghzxcvbqweryt123465=97-80]ou[ip", (*range(10), *range(11, 36)))) | {
+    "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, "space": 49,
+    **{f"f{i + 1}": code for i, code in enumerate((122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111))}}
+
+
+def mac_hotkey(spec: str) -> tuple[int, int]:
+    """Carbon modifiers and virtual key code."""
+    mods = {"win": 0x100, "cmd": 0x100, "shift": 0x200, "alt": 0x800, "ctrl": 0x1000}
+    *names, key = spec.lower().split("+")
+    return sum(mods[n] for n in names), MAC_KEYS[key]
+
+
+_mac_refs = []  # the system keeps calling the handler: it must not be garbage collected
+
+
+def _register_mac_hotkey(mods: int, code: int, pressed, failed):
+    """Carbon hot keys need no Accessibility or Input Monitoring permission. Runs on the main thread."""
+    carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+
+    class EventType(ctypes.Structure):
+        _fields_ = [("cls", ctypes.c_uint32), ("kind", ctypes.c_uint32)]
+
+    class HotKeyID(ctypes.Structure):
+        _fields_ = [("signature", ctypes.c_uint32), ("id", ctypes.c_uint32)]
+
+    handler_type = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+    carbon.GetApplicationEventTarget.restype = ctypes.c_void_p
+    carbon.InstallEventHandler.argtypes = [ctypes.c_void_p, handler_type, ctypes.c_ulong,
+                                           ctypes.POINTER(EventType), ctypes.c_void_p, ctypes.c_void_p]
+    carbon.RegisterEventHotKey.argtypes = [ctypes.c_uint32, ctypes.c_uint32, HotKeyID, ctypes.c_void_p,
+                                           ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
+
+    def handle(*_):
+        # off the main thread: the window waits for it
+        threading.Thread(target=pressed, daemon=True).start()
+        return 0
+
+    handler, target, ref = handler_type(handle), carbon.GetApplicationEventTarget(), ctypes.c_void_p()
+    kind = EventType(int.from_bytes(b"keyb", "big"), 5)  # hot key pressed
+    if carbon.InstallEventHandler(target, handler, 1, ctypes.byref(kind), None, None) or carbon.RegisterEventHotKey(
+            code, mods, HotKeyID(int.from_bytes(b"JRVS", "big"), 1), target, 0, ctypes.byref(ref)):
+        return threading.Thread(target=failed, daemon=True).start()
+    _mac_refs.extend((handler, ref))
+
+
 def run_hotkey(spec: str, pressed, failed):
-    """Listen for the global hotkey. Blocks."""
+    """Listen for the global hotkey. Blocks, except on macOS where the window's event loop delivers it."""
     try:
         if WINDOWS:
             from ctypes import wintypes
@@ -267,8 +314,11 @@ def run_hotkey(spec: str, pressed, failed):
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
                 if msg.message == 0x312:
                     pressed()
+        elif MAC:
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(_register_mac_hotkey, *mac_hotkey(spec), pressed, failed)
         else:
-            # shortcut: pynput needs Accessibility permission on macOS and does not see keys on pure Wayland
+            # shortcut: pynput does not see keys on pure Wayland
             from pynput import keyboard
             with keyboard.GlobalHotKeys({pynput_hotkey(spec): pressed}) as listener:
                 listener.join()

@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]  # macos-latest is off for now
+        os: [windows-latest, ubuntu-22.04, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -44,10 +44,12 @@ jobs:
           choco install innosetup --no-progress -y
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$env:VERSION" packaging\windows.iss
           python packaging/portable.py "$env:VERSION"
-      - name: macOS disk image
+      - name: macOS package
         if: runner.os == 'macOS'
         run: |
           dist/Jarvis.app/Contents/MacOS/Jarvis --self-check
+          # install.sh asks for this name: no version in it
+          ditto -c -k --keepParent dist/Jarvis.app dist/Jarvis-macos-arm64.zip
           mkdir build/dmg
           cp -R dist/Jarvis.app build/dmg/
           ln -s /Applications build/dmg/Applications
