@@ -7,7 +7,8 @@ from . import system
 
 REPO = "AndrewRicc/jarvis"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
-PAGE = f"https://github.com/{REPO}/releases/latest"
+# on a Mac a download from the browser would be stopped by Gatekeeper: show how to run install.sh instead
+PAGE = f"https://github.com/{REPO}" + ("#macos" if system.MAC else "/releases/latest")
 FOLDER = system.DATA / "updates"
 VERSION_FILE = Path(__file__).with_name("version.txt")  # written by the packaging, absent from source
 VERSION = VERSION_FILE.read_text("utf-8").strip() if VERSION_FILE.is_file() else "0.0.0"

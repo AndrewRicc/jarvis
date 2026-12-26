@@ -12,6 +12,7 @@ Download the package for your system from the [releases page](https://github.com
 |---|---|---|
 | Windows 10/11 | `…-windows-setup.exe` | Unsigned: SmartScreen asks you to choose "More info" > "Run anyway" |
 | Windows 10/11, portable | `…-windows-portable.zip` | No installation: extract it and run `Jarvis.exe` |
+| macOS (Apple silicon) | `…-macos-arm64.dmg`, or from Terminal | Not notarized: [see below](#macos) |
 | Debian/Ubuntu | `…-linux-amd64.deb` | A `.tar.gz` is also provided. The global hotkey needs X11 |
 
 On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads what is missing, including the speech model (about 500 MB).
@@ -19,6 +20,22 @@ On first launch Jarvis asks, out loud, for language, look, voice, microphone and
 Setup lets you choose between the Claude Code already on your computer and a private copy, even if you have one. With either, Jarvis has its own sign-in, chats and plugins in its folder: nothing in `~/.claude` is used or changed. After updating from a version that shared them, sign in once more (Settings > General > run setup again). You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
 Uninstalling on Windows also signs Jarvis out of Claude and removes everything Jarvis downloaded or saved, its chats, its logs and the notes Windows keeps about it for your user. Chats from versions that shared `~/.claude` stay there, as they cannot be told from yours. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
+
+### macOS
+
+Jarvis is not notarized by Apple. There are two ways to install it.
+
+**Disk image:** open the `.dmg` and drag Jarvis to Applications. The first time, macOS says it cannot verify it: close the message, open System Settings > Privacy & Security, click "Open Anyway" and confirm with your password. After an update this is asked again.
+
+**Terminal**, with no warning; paste this to install or to update:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/AndrewRicc/jarvis/main/install.sh | sh
+```
+
+It puts Jarvis in Applications and opens it. With either way, macOS asks for the microphone, and for control of Finder to read the selected file.
+
+To remove it, delete Jarvis from Applications and `~/Library/Application Support/Jarvis`.
 
 ### Portable version
 
@@ -79,7 +96,7 @@ Settings > Computer lets Jarvis see the screen and use mouse and keyboard throug
 
 ## Updates
 
-Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. It only tells you, unless you choose automatic downloads in Settings > Updates. On Windows it downloads the new installer, checks its checksum and applies it with a restart. On other systems, and in the portable version, it opens the download page.
+Jarvis compares its version with the tag of the latest GitHub release, at startup and every six hours. It only tells you, unless you choose automatic downloads in Settings > Updates. On Windows it downloads the new installer, checks its checksum and applies it with a restart. On other systems, and in the portable version, it opens the download page; on macOS, the instructions above.
 
 ## Safety
 
