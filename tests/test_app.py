@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from jarvis import audio, computer, system
+from jarvis import audio, computer, i18n, system
 from jarvis.app import DEFAULTS, Api, Jarvis, key_action
 from jarvis.system import parse_hotkey, pynput_hotkey
 
@@ -55,7 +55,7 @@ class App(unittest.TestCase):
                 claude.touch()
 
             with mock.patch.object(system, "download_cli", download), mock.patch.object(system, "user_cli", lambda: ""), \
-                    mock.patch.object(j, "cli", lambda: str(claude) if claude.is_file() else ""), \
+                    mock.patch.object(system, "claude_cli", lambda choice="": str(claude) if claude.is_file() else ""), \
                     mock.patch("jarvis.app.asyncio.run_coroutine_threadsafe"):
                 clicks = [threading.Thread(target=api.set_claude, args=("private",)) for _ in range(2)]
                 for c in clicks:
@@ -63,6 +63,61 @@ class App(unittest.TestCase):
                 for c in clicks:
                     c.join()
         self.assertEqual(started, [1])
+
+    def test_the_page_offers_to_connect_claude_only_while_needed(self):
+        j, sent = Jarvis(), []
+        j.js, j.speak, j.view = lambda *a: sent.append(a), lambda text: None, mock.Mock()
+        j.win.place = lambda *a, **k: None
+
+        def ask(reply):
+            def run(coroutine, loop):
+                coroutine.close()
+                return mock.Mock(result=lambda: reply)
+            with mock.patch.object(audio, "listen", return_value="hi"), \
+                    mock.patch("asyncio.run_coroutine_threadsafe", run), \
+                    mock.patch("jarvis.app.claude_connected", return_value=True):
+                j.turn(None)
+                time.sleep(0.1)
+            return [a[1] for a in sent if a[0] == "connected"]
+
+        self.assertEqual(ask("Good evening."), [])
+        self.assertEqual(ask(i18n.t("err_login")), [False])
+        self.assertEqual(ask("Good evening."), [False, True])
+
+    def test_an_abandoned_sign_in_keeps_the_key(self):
+        j = Jarvis()
+        j.js, j.brain = lambda *a: None, mock.Mock(granted=False)
+        for done, kept in ((False, True), (True, False)):
+            with mock.patch("jarvis.app.claude_login"), mock.patch("jarvis.app.signed_in", return_value=done), \
+                    mock.patch("jarvis.app.api_key", return_value="sk-ant-x"), \
+                    mock.patch("jarvis.app.asyncio.run_coroutine_threadsafe"), \
+                    mock.patch("jarvis.app.store_api_key") as store:
+                Api(j).claude_login()
+            self.assertEqual(store.called, not kept)
+
+    def test_claude_cannot_change_account_while_driving_the_screen(self):
+        j = Jarvis()
+        j.js, j.brain, j.save = lambda *a: None, mock.Mock(granted=True), mock.Mock()
+        with mock.patch("jarvis.app.claude_login") as login, mock.patch("jarvis.app.store_api_key") as store, \
+                mock.patch("jarvis.app.claude_connected", return_value=True):
+            api = Api(j)
+            api.claude_login(), api.set_api_key("sk-ant-x"), api.set_claude("system")
+        self.assertFalse(login.called or store.called or j.save.called)
+
+    def test_which_claude_code_is_in_use(self):
+        j = Jarvis()
+        own, user = "own", "user"
+        for choice, has_own, has_user, program, picked in (
+                ("", False, True, "system", False),  # first run: ask
+                ("", True, True, "private", True), ("private", True, False, "private", True),
+                ("private", False, True, "system", False), ("system", True, True, "system", True),
+                ("system", True, False, "private", False), ("", False, False, "", False)):
+            j.settings["claude"] = choice
+            mine, theirs = own if has_own else "", user if has_user else ""
+            with mock.patch.object(system, "user_cli", lambda: theirs), mock.patch.object(
+                    system, "claude_cli", lambda c="": (theirs or mine) if c == "system" else (mine or theirs)):
+                info = Api(j).claude_info()
+            self.assertEqual((info["program"], info["picked"], info["own"]), (program, picked, has_own), (choice, has_own, has_user))
 
     def test_computer_control_downloads_one_at_a_time(self):
         j, running, most = Jarvis(), [], []

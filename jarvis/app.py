@@ -57,8 +57,10 @@ def store_api_key(key: str):
 
 
 def claude_connected(cli: str) -> bool:
-    if cli and (api_key() or os.environ.get("ANTHROPIC_API_KEY")):
-        return True
+    return bool(cli and (api_key() or os.environ.get("ANTHROPIC_API_KEY"))) or signed_in(cli)
+
+
+def signed_in(cli: str) -> bool:
     if not cli:
         return False
     try:
@@ -182,6 +184,7 @@ class Jarvis:
         self.active = time.monotonic()
         self.hidden = False
         self.in_settings = False
+        self.connected = True  # until a check says otherwise
         self.opened = False  # this request put something on screen: stay a bar, out of its way
         self.turn_id = 0  # a turn superseded by a newer one must not touch the state
         self.asked: list[str] = []
@@ -238,6 +241,15 @@ class Jarvis:
             if bar != self.win.is_bar:
                 self.js("bar", bar)
             self.win.place(bar, tall=tall)
+
+    def set_connected(self, connected: bool) -> bool:
+        """The page offers to connect Claude while it is not."""
+        self.connected = connected
+        self.js("connected", connected)
+        return connected
+
+    def check_claude(self) -> bool:
+        return self.set_connected(claude_connected(self.cli()))
 
     def touch_time(self):
         self.active = time.monotonic()
@@ -317,6 +329,10 @@ class Jarvis:
             reply = asyncio.run_coroutine_threadsafe(self.brain.ask(text), self.loop).result()
             self.js("reply", reply)
             self.js("history", "jarvis", reply)
+            if reply == i18n.t("err_login"):
+                self.set_connected(False)
+            elif not self.connected:
+                threading.Thread(target=self.check_claude, daemon=True).start()
             self.speak(reply)
         except Exception as e:  # no microphone, missing voice...
             self.show(False)
@@ -404,7 +420,7 @@ class Jarvis:
             return
         self.services = True
         warm_up = lambda: audio.transcribe(np.zeros(audio.HZ, dtype="float32"))
-        targets = [warm_up, self.hotkey, self.monitor, self.watch_updates]
+        targets = [warm_up, self.hotkey, self.monitor, self.watch_updates, self.check_claude]
         if WINDOWS:
             targets.append(self.tray)
         for target in targets:
@@ -633,7 +649,11 @@ class Api:
             threading.Thread(target=self._j.download_update, daemon=True).start()
 
     def claude_info(self):
-        return {"system": system.user_cli(), "choice": self._j.settings["claude"]}
+        """program: the one in use, private, system or none. picked: the user chose it and it is there."""
+        user, cli, choice = system.user_cli(), self._j.cli(), self._j.settings["claude"]
+        own = system.claude_cli("private") not in ("", user)
+        program = "" if not cli else "system" if cli == user else "private"
+        return {"system": user, "own": own, "program": program, "picked": bool(program) and program == (choice or "private")}
 
     def connectors(self):
         j = self._j
@@ -684,9 +704,11 @@ class Api:
         """Which program to run: the Claude Code of this computer, or a private copy. Chats and sign-in are Jarvis's own
         with either. Returns an error message, or an empty string."""
         choice = "system" if choice == "system" else "private"
+        if self._j.brain.granted:  # Claude must not change its own account or program while driving the screen
+            return ""
         with self._downloading:
             try:
-                if choice == "private" and self._j.cli() in ("", system.user_cli()):
+                if choice == "private" and system.claude_cli("private") in ("", system.user_cli()):
                     system.download_cli(self._progress("Claude Code"))
             except Exception as e:
                 return str(e)[:200]
@@ -695,20 +717,23 @@ class Api:
         return ""
 
     def claude_status(self):
-        return claude_connected(self._j.cli())
+        return self._j.check_claude()
 
     def claude_login(self):
-        try:
-            store_api_key("")  # a stored key would take precedence over the sign-in
-        except Exception:
-            pass
-        claude_login(self._j.cli())
-        asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
-        return claude_connected(self._j.cli())
+        j = self._j
+        if not j.brain.granted:
+            claude_login(j.cli())
+            if signed_in(j.cli()):
+                try:
+                    store_api_key("")  # a stored key would take precedence over the sign-in
+                except Exception:
+                    pass
+                asyncio.run_coroutine_threadsafe(j.brain.reset(), j.loop)
+        return j.check_claude()
 
     def set_api_key(self, key):
         key = str(key).strip()
-        if not key.startswith("sk-ant-"):
+        if not key.startswith("sk-ant-") or self._j.brain.granted:
             return False
         try:
             store_api_key(key)
@@ -716,7 +741,7 @@ class Api:
             print(f"Keychain unavailable: {e}", file=sys.stderr)
             return False
         asyncio.run_coroutine_threadsafe(self._j.brain.reset(), self._j.loop)
-        return True
+        return self._j.check_claude()
 
     def prepare(self):
         """Download what the first request needs. Returns an error message, or an empty string."""
