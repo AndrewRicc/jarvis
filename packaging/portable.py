@@ -9,7 +9,7 @@ NOTE = """This file makes Jarvis portable: settings, chats, models and sign-in s
 "data" holds your chats, in clear, and your Claude credentials, encrypted while Jarvis is closed: do not share it.
 On another computer or Windows account you will have to sign in again.
 
-To remove Jarvis: open "Remove Jarvis.cmd", or use the button in Settings > Conversation. It deletes this folder and what
+To remove Jarvis: open "Remove Jarvis.cmd", or use the button in Settings > General. It deletes this folder and what
 Jarvis left elsewhere on this computer. Files of yours in this folder are kept.
 """
 

@@ -17,7 +17,7 @@ Download the package for your system from the [releases page](https://github.com
 
 On first launch Jarvis asks, out loud, for language, look, voice, microphone and your Claude account; you answer by clicking. It then downloads what is missing, including the speech model (about 500 MB).
 
-Setup lets you choose between the Claude Code already on your computer and a private copy, even if you have one. With either, Jarvis has its own sign-in, chats and plugins in its folder: nothing in `~/.claude` is used or changed. After updating from a version that shared them, sign in once more (Settings > General > run setup again). You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
+Setup lets you choose between the Claude Code already on your computer and a private copy, even if you have one. With either, Jarvis has its own sign-in, chats and plugins in its folder: nothing in `~/.claude` is used or changed. After updating from a version that shared them, sign in once more: the "Connect Claude" button opens Settings > Claude account. You need your own Claude account: sign in through Claude Code, or paste an [API key](https://console.anthropic.com/).
 
 Uninstalling on Windows also signs Jarvis out of Claude and removes everything Jarvis downloaded or saved, its chats, its logs and the notes Windows keeps about it for your user. Chats from versions that shared `~/.claude` stay there, as they cannot be told from yours. Your Claude Code sign-in in `~/.claude` is kept, because Claude Code itself uses it.
 
@@ -39,7 +39,7 @@ To remove it, delete Jarvis from Applications and `~/Library/Application Support
 
 ### Portable version
 
-Extract the zip to a folder you can write to (not `Program Files`), also on a USB drive. `portable.txt`, next to `Jarvis.exe`, is what makes it portable: do not delete it. Settings, models, voices, chats, the Claude sign-in and the private Claude Code all stay in the `data` folder. If you choose the Claude Code of the computer instead, only the program is shared: chats and sign-in still stay in `data`, but on a computer without it you have to run the setup again.
+Extract the zip to a folder you can write to (not `Program Files`), also on a USB drive. `portable.txt`, next to `Jarvis.exe`, is what makes it portable: do not delete it. Settings, models, voices, chats, the Claude sign-in and the private Claude Code all stay in the `data` folder. If you choose the Claude Code of the computer instead, only the program is shared: chats and sign-in still stay in `data`, but on a computer without it you have to choose the program again in Settings > Claude account.
 
 - **Credentials**: the API key, and the Claude sign-in while Jarvis is closed, are encrypted for your Windows account (DPAPI); the installed version does the same, with the API key in the Credential Manager. On another computer you sign in again. While Jarvis is open, or after a crash, the sign-in is in clear, as Claude Code itself keeps it.
 - **Chats are not encrypted**: do not share `data`. On an internal NTFS drive the chats and the sign-in can be read only by your Windows account and by administrators; on external drives by anyone who has the drive.
@@ -78,7 +78,7 @@ Start at boot from source (Windows): `.\install-startup.ps1` (`-Remove` to undo)
 - The "Talk" button does the same as the hotkey; next to it, pause, resume and replay control the voice.
 - Drag the top edge to move the window. In the settings you choose whether the close button hides Jarvis in the tray or quits it, whether it hides by itself when idle (off by default), and the Claude model. You can also ask Jarvis to switch model while talking.
 - Scroll up (or `PgUp`): history. Close it by scrolling back to the bottom, with the button, or with `Esc`.
-- Settings (appearance, voice and language, microphone, setup) are in the full-screen window. On macOS and Linux, hiding minimizes the window; selecting a file in the file manager works on Windows and macOS only.
+- Settings (appearance, voice and language, microphone, Claude account, setup) are in the full-screen window. On macOS and Linux, hiding minimizes the window; selecting a file in the file manager works on Windows and macOS only.
 
 ## Configuration
 
